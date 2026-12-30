@@ -1,5 +1,7 @@
 export {
   $activeChat,
+  $activeChatId,
+  contactResolved,
   $chats,
   chatOpened,
   chatClosed,
@@ -9,6 +11,14 @@ export {
   sendingSucceeded,
   sendingFailed,
 } from './model/store'
-export type { Chat } from './model/messages'
+export type {
+  Chat,
+  ChatEvent,
+  TextMessage,
+  DeliveryStatus,
+} from './model/types'
+export { mapWebhook } from './lib/mapWebhook'
 
-export { phoneLabel, messageTime } from './lib/format'
+export { phoneLabel, messageTime, dayLabel } from './lib/format'
+
+export { ChatAvatar } from './ui/ChatAvatar'

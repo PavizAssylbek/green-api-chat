@@ -1,18 +1,30 @@
-import { ActionIcon, Alert, Textarea } from '@mantine/core'
+import { ActionIcon, Alert, Textarea, Text } from '@mantine/core'
 import { SendHorizontal } from 'lucide-react'
 import { useUnit } from 'effector-react'
 import { type Chat, draftChanged } from '@/entities/chat'
-import { messageLimit, sendRequested } from '../model/store'
+import { messageLimit, sendRequested, canSendMessage } from '../model/store'
 import styles from './MessageComposer.module.css'
 
 export function MessageComposer({ chat }: { chat: Chat }) {
   const [change, send] = useUnit([draftChanged, sendRequested])
+  const count = chat.draft.length
+  const overLimit = count > messageLimit
   return (
     <div className={styles.wrapper}>
       {chat.error && (
         <Alert role="alert" color="red" mb="sm">
           {chat.error}
         </Alert>
+      )}
+      {count >= messageLimit * 0.9 && (
+        <Text
+          size="xs"
+          c={overLimit ? 'red' : 'dimmed'}
+          role={overLimit ? 'alert' : 'status'}
+        >
+          {overLimit ? 'Сократите сообщение. ' : ''}
+          {count} / {messageLimit}
+        </Text>
       )}
       <form
         className={styles.composer}
@@ -29,7 +41,8 @@ export function MessageComposer({ chat }: { chat: Chat }) {
           maxRows={5}
           size="md"
           value={chat.draft}
-          maxLength={messageLimit}
+          autoFocus
+          aria-invalid={overLimit}
           readOnly={chat.sending}
           onChange={(event) =>
             change({ chatId: chat.id, text: event.currentTarget.value })
@@ -50,7 +63,7 @@ export function MessageComposer({ chat }: { chat: Chat }) {
           size={42}
           aria-label="Отправить"
           loading={chat.sending}
-          disabled={!chat.draft.trim()}
+          disabled={!canSendMessage(chat)}
           radius="xl"
         >
           <SendHorizontal size={21} />

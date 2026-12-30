@@ -1,82 +1,82 @@
 import { ApiError } from './errors'
-import type { ChatEvent, DeliveryStatus, Notification } from './types'
+import { isRecord, isNonEmptyString, isPrivateChat } from './validation'
+import type { Webhook, Notification, ApiStatus } from './types'
 
-export function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
+function malformed(): never {
+  throw new ApiError(
+    'Не удалось прочитать уведомление GREEN-API. Оно осталось в очереди.',
+  )
 }
 
-export function isText(value: unknown): value is string {
-  return typeof value === 'string' && value.trim().length > 0
-}
-
-function deliveryStatus(status: unknown): DeliveryStatus | null {
-  switch (status) {
+function parseStatus(value: unknown): ApiStatus | null {
+  switch (value) {
     case 'sent':
     case 'delivered':
     case 'read':
-      return status
     case 'failed':
     case 'noAccount':
     case 'notInGroup':
-      return 'failed'
+    case 'suspended':
+      return value
+    case 'yellowCard':
+      return 'suspended'
     default:
       return null
   }
 }
 
-function messageText(data: unknown) {
-  if (!isRecord(data)) return
-  if (data.typeMessage === 'textMessage' && isRecord(data.textMessageData))
-    return data.textMessageData.textMessage
-  if (
-    data.typeMessage === 'extendedTextMessage' &&
-    isRecord(data.extendedTextMessageData)
-  )
-    return data.extendedTextMessageData.text
+function readText(data: unknown): string | null {
+  if (!isRecord(data) || !isNonEmptyString(data.typeMessage)) return malformed()
+  let text: unknown
+  switch (data.typeMessage) {
+    case 'textMessage':
+      if (isRecord(data.textMessageData))
+        text = data.textMessageData.textMessage
+      break
+    case 'quotedMessage':
+    case 'extendedTextMessage':
+      if (isRecord(data.extendedTextMessageData))
+        text = data.extendedTextMessageData.text
+      break
+    default:
+      return null
+  }
+  if (!isNonEmptyString(text)) return malformed()
+  return text
 }
 
-function isPrivateChat(id: unknown): id is string {
-  return typeof id === 'string' && /^\d+@c\.us$/.test(id)
-}
-
-function parseEvent(body: Record<string, unknown>): ChatEvent | null {
+function parseWebhook(body: Record<string, unknown>): Webhook | null {
   const { typeWebhook, idMessage, senderData, timestamp } = body
-  if (!isText(idMessage)) return null
-
+  if (!isNonEmptyString(typeWebhook)) return malformed()
   if (typeWebhook === 'outgoingMessageStatus') {
-    const status = deliveryStatus(body.status)
+    const status = parseStatus(body.status)
     if (!status || !isPrivateChat(body.chatId)) return null
-    return { type: 'status', id: idMessage, chatId: body.chatId, status }
+    if (!isNonEmptyString(idMessage)) return malformed()
+    return { typeWebhook, chatId: body.chatId, idMessage, status }
   }
-
-  const incoming = typeWebhook === 'incomingMessageReceived'
   if (
-    !incoming &&
-    typeWebhook !== 'outgoingAPIMessageReceived' &&
-    typeWebhook !== 'outgoingMessageReceived'
+    typeWebhook !== 'incomingMessageReceived' &&
+    typeWebhook !== 'outgoingMessageReceived' &&
+    typeWebhook !== 'outgoingAPIMessageReceived'
   )
     return null
-  if (!isRecord(senderData) || !isPrivateChat(senderData.chatId)) return null
+  if (!isRecord(senderData) || !isNonEmptyString(senderData.chatId))
+    return malformed()
+  if (!isPrivateChat(senderData.chatId)) {
+    if (/@(g\.us|broadcast|newsletter)$/.test(senderData.chatId)) return null
+    return malformed()
+  }
+  const text = readText(body.messageData)
+  if (text === null) return null
   if (
+    !isNonEmptyString(idMessage) ||
     typeof timestamp !== 'number' ||
-    !Number.isFinite(new Date(timestamp * 1000).getTime())
+    !Number.isInteger(timestamp) ||
+    timestamp < 0 ||
+    timestamp > 8.64e12
   )
-    return null
-
-  const text = messageText(body.messageData)
-  if (!isText(text)) return null
-
-  return {
-    type: 'message',
-    message: {
-      id: idMessage,
-      chatId: senderData.chatId,
-      text,
-      timestamp: timestamp * 1000,
-      direction: incoming ? 'in' : 'out',
-      status: incoming ? undefined : 'queued',
-    },
-  }
+    return malformed()
+  return { typeWebhook, chatId: senderData.chatId, idMessage, timestamp, text }
 }
 
 export function parseNotification(value: unknown): Notification | null {
@@ -87,8 +87,7 @@ export function parseNotification(value: unknown): Notification | null {
     !Number.isSafeInteger(value.receiptId) ||
     value.receiptId <= 0 ||
     !isRecord(value.body)
-  ) {
-    throw new ApiError('Некорректный ответ GREEN-API. Очередь не подтверждена.')
-  }
-  return { receiptId: value.receiptId, event: parseEvent(value.body) }
+  )
+    return malformed()
+  return { receiptId: value.receiptId, event: parseWebhook(value.body) }
 }

@@ -44,13 +44,10 @@ it('calls the WhatsApp HTTP endpoints with the expected payload and methods', as
   )
   const notification = await api.receiveNotification(signal)
   expect(notification?.event).toMatchObject({
-    type: 'message',
-    message: {
-      id: 'in',
-      text: 'Ответ',
-      timestamp: 1700000000000,
-      direction: 'in',
-    },
+    typeWebhook: 'incomingMessageReceived',
+    idMessage: 'in',
+    text: 'Ответ',
+    timestamp: 1700000000,
   })
   await api.deleteNotification(123, signal)
   expect(await api.receiveNotification(signal)).toBeNull()
@@ -109,6 +106,9 @@ it('rejects malformed receipts and skips media', () => {
       receiptId: 1,
       body: {
         typeWebhook: 'incomingMessageReceived',
+        idMessage: 'image1',
+        timestamp: 1700000000,
+        senderData: { chatId: '77000000000@c.us' },
         messageData: { typeMessage: 'imageMessage' },
       },
     }),
@@ -142,4 +142,74 @@ it('treats a rejected delete as a recoverable queue failure', async () => {
   await expect(
     createGreenApi(credentials).deleteNotification(123, signal),
   ).rejects.toMatchObject({ retryable: true })
+})
+
+it.each([
+  ['notAuthorized', 'QR-коду'],
+  ['blocked', 'заблокирован'],
+  ['starting', 'запускается'],
+  ['sleepMode', 'спящем'],
+  ['suspended', 'ограничения'],
+  ['unexpected', 'определить состояние'],
+])(
+  'explains why an instance in state %s cannot connect',
+  async (stateInstance, reason) => {
+    vi.stubGlobal('fetch', async () => Response.json({ stateInstance }))
+    await expect(
+      createGreenApi(credentials).checkInstance(signal),
+    ).rejects.toThrow(reason)
+  },
+)
+
+it('resolves a phone to a private WhatsApp ID before sending', async () => {
+  const fetcher = vi.fn<(request: Request) => Promise<Response>>(async () =>
+    Response.json({ existsWhatsapp: true, chatId: '99123@lid' }),
+  )
+  vi.stubGlobal('fetch', fetcher)
+  const phone = '77000000001@c.us'
+  await expect(
+    createGreenApi(credentials).checkWhatsapp(phone, signal),
+  ).resolves.toBe('99123@lid')
+  const request = fetcher.mock.calls[0]![0]
+  expect(request.method).toBe('POST')
+  expect(request.url).toContain('/checkWhatsapp/')
+  expect(await request.json()).toEqual({ chatId: phone })
+})
+it.each([
+  { existsWhatsapp: false },
+  { exist: false },
+  { chatId: '123@lid' },
+  { existsWhatsapp: 'true', chatId: '123@lid' },
+  { existsWhatsapp: true, chatId: '123@g.us' },
+  { existsWhatsapp: true, chatId: '77000000002@c.us' },
+  {},
+])('refuses unknown or mismatched destinations %o', async (data) => {
+  vi.stubGlobal('fetch', async () => Response.json(data))
+  await expect(
+    createGreenApi(credentials).checkWhatsapp('77000000001@c.us', signal),
+  ).rejects.toMatchObject({ retryable: false })
+})
+it.each([
+  [400, 'webhookUrl'],
+  [469, 'лимиты тарифа'],
+] as const)(
+  'stops polling on HTTP %i without exposing the provider error',
+  async (status, reason) => {
+    vi.stubGlobal('fetch', async () =>
+      Response.json(
+        { message: 'webhookUrl ' + credentials.apiTokenInstance },
+        { status },
+      ),
+    )
+    const result = createGreenApi(credentials).receiveNotification(signal)
+    await expect(result).rejects.toThrow(reason)
+    await expect(result).rejects.toMatchObject({ retryable: false })
+    await expect(result).rejects.not.toThrow(credentials.apiTokenInstance)
+  },
+)
+it('fails closed if the send response does not include a message ID', async () => {
+  vi.stubGlobal('fetch', async () => Response.json({}))
+  await expect(
+    createGreenApi(credentials).sendMessage('123@lid', 'Hi', signal),
+  ).rejects.toThrow('не подтвердил')
 })

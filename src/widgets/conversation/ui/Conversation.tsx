@@ -1,39 +1,20 @@
-import { memo, useLayoutEffect, useRef } from 'react'
-import { ActionIcon, Avatar } from '@mantine/core'
+import { Fragment, memo, useLayoutEffect, useRef } from 'react'
+import { ActionIcon } from '@mantine/core'
 import { ArrowLeft, MessagesSquare } from 'lucide-react'
 import { useUnit } from 'effector-react'
 import { MessageComposer } from '@/features/send-message'
-import { chatClosed, phoneLabel, messageTime, type Chat } from '@/entities/chat'
-import type { DeliveryStatus, TextMessage } from '@/shared/api'
+import {
+  chatClosed,
+  phoneLabel,
+  dayLabel,
+  ChatAvatar,
+  type Chat,
+  type TextMessage,
+} from '@/entities/chat'
+import { MessageBubble } from './MessageBubble'
 import styles from './Conversation.module.css'
 
-const statusLabels: Record<DeliveryStatus, string> = {
-  queued: 'В очереди',
-  sent: 'Отправлено',
-  delivered: 'Доставлено',
-  read: 'Прочитано',
-  failed: 'Не доставлено',
-}
-
-function Bubble({ message }: { message: TextMessage }) {
-  return (
-    <article className={styles.bubble} data-direction={message.direction}>
-      <p dir="auto">{message.text}</p>
-      <div className={styles.meta}>
-        <time dateTime={new Date(message.timestamp).toISOString()}>
-          {messageTime.format(message.timestamp)}
-        </time>
-        {message.status && (
-          <span data-status={message.status}>
-            {statusLabels[message.status]}
-          </span>
-        )}
-      </div>
-    </article>
-  )
-}
-
-const History = memo(function History({
+const MessageHistory = memo(function MessageHistory({
   messages,
 }: {
   messages: TextMessage[]
@@ -60,9 +41,21 @@ const History = memo(function History({
       {!messages.length && (
         <p className={styles.first}>Напишите первое сообщение</p>
       )}
-      {messages.map((message) => (
-        <Bubble key={message.id} message={message} />
-      ))}
+      {messages.map((message, index) => {
+        const previous = messages[index - 1]
+        const showDay =
+          !previous ||
+          new Date(previous.timestamp).toDateString() !==
+            new Date(message.timestamp).toDateString()
+        return (
+          <Fragment key={message.id}>
+            {showDay && (
+              <span className={styles.date}>{dayLabel(message.timestamp)}</span>
+            )}
+            <MessageBubble message={message} />
+          </Fragment>
+        )
+      })}
     </div>
   )
 })
@@ -78,7 +71,7 @@ export function Conversation({ chat }: { chat: Chat | null }) {
       </section>
     )
   return (
-    <section className={styles.chat}>
+    <section key={chat.id} className={styles.chat}>
       <header className={styles.header}>
         <ActionIcon
           className={styles.back}
@@ -89,13 +82,18 @@ export function Conversation({ chat }: { chat: Chat | null }) {
         >
           <ArrowLeft />
         </ActionIcon>
-        <Avatar radius="xl" color="pine" />
+        <ChatAvatar id={chat.id} />
         <div>
           <h2>{phoneLabel(chat.id)}</h2>
           <p>WhatsApp</p>
         </div>
       </header>
-      <History key={chat.id} messages={chat.messages} />
+      <MessageHistory messages={chat.messages} />
+      {chat.sending && (
+        <p role="status" className={styles.progress}>
+          Отправка…
+        </p>
+      )}
       <MessageComposer chat={chat} />
     </section>
   )

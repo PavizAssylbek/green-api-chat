@@ -80,3 +80,14 @@
   font-size: 17px;
   margin: 8px 0 4px;
 }
+
+.preview b {
+  color: var(--mantine-color-pine-8);
+  font-weight: 600;
+  margin-right: 3px;
+}
+.preview strong {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}

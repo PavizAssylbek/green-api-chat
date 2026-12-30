@@ -1,18 +1,58 @@
-import { ActionIcon, Avatar, Badge, UnstyledButton } from '@mantine/core'
+import { memo } from 'react'
+import { ActionIcon, Badge, UnstyledButton } from '@mantine/core'
 import { MessageSquarePlus, LogOut } from 'lucide-react'
 import { useUnit } from 'effector-react'
 import { StartChat } from '@/features/start-chat'
 import {
-  $activeChat,
+  $activeChatId,
   $chats,
   chatOpened,
+  ChatAvatar,
   phoneLabel,
   messageTime,
+  type Chat,
 } from '@/entities/chat'
 import styles from './ChatList.module.css'
 
+const ChatRow = memo(function ChatRow({
+  chat,
+  selected,
+}: {
+  chat: Chat
+  selected: boolean
+}) {
+  const select = useUnit(chatOpened)
+  const last = chat.messages.at(-1)
+  const draft = chat.draft && !chat.sending
+  return (
+    <UnstyledButton
+      onClick={() => select(chat.id)}
+      className={styles.row}
+      aria-pressed={selected}
+    >
+      <ChatAvatar id={chat.id} />
+      <div className={styles.preview}>
+        <strong>{phoneLabel(chat.id)}</strong>
+        <span>
+          {draft ? (
+            <>
+              <b>Черновик</b> {chat.draft}
+            </>
+          ) : (
+            (last?.text ?? 'Новый чат')
+          )}
+        </span>
+      </div>
+      <div className={styles.meta}>
+        {last && <time>{messageTime.format(last.timestamp)}</time>}
+        {chat.unread > 0 && <Badge size="sm">{chat.unread}</Badge>}
+      </div>
+    </UnstyledButton>
+  )
+})
+
 export function ChatList({ onExit }: { onExit: () => void }) {
-  const [chats, active, select] = useUnit([$chats, $activeChat, chatOpened])
+  const [chats, activeId] = useUnit([$chats, $activeChatId])
   return (
     <aside className={styles.sidebar}>
       <header className={styles.header}>
@@ -27,32 +67,9 @@ export function ChatList({ onExit }: { onExit: () => void }) {
         </div>
       )}
       <nav className={styles.list} aria-label="Диалоги">
-        {chats.map((chat) => {
-          const last = chat.messages.at(-1)
-          const draft = chat.draft && !chat.sending
-          return (
-            <UnstyledButton
-              key={chat.id}
-              onClick={() => select(chat.id)}
-              className={styles.row}
-              aria-pressed={chat.id === active?.id}
-            >
-              <Avatar color="pine" radius="xl" size={44} />
-              <div className={styles.preview}>
-                <strong>{phoneLabel(chat.id)}</strong>
-                <span>
-                  {draft
-                    ? 'Черновик: ' + chat.draft
-                    : (last?.text ?? 'Новый чат')}
-                </span>
-              </div>
-              <div className={styles.meta}>
-                {last && <time>{messageTime.format(last.timestamp)}</time>}
-                {chat.unread > 0 && <Badge size="sm">{chat.unread}</Badge>}
-              </div>
-            </UnstyledButton>
-          )
-        })}
+        {chats.map((chat) => (
+          <ChatRow key={chat.id} chat={chat} selected={chat.id === activeId} />
+        ))}
       </nav>
       <footer className={styles.footer}>
         <img src="/logo.svg" width="32" alt="" />

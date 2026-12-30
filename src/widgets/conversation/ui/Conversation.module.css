@@ -31,6 +31,7 @@
   border-bottom: 1px solid #e4ebe9;
 }
 .header h2 {
+  overflow-wrap: anywhere;
   font-size: 16px;
 }
 .header p {
@@ -73,6 +74,7 @@
   line-height: 1.45;
 }
 .meta {
+  align-items: center;
   display: flex;
   justify-content: flex-end;
   gap: 7px;
@@ -80,7 +82,7 @@
   font-size: 11px;
   color: #516962;
 }
-.meta [data-status='failed'] {
+.failure {
   color: #a81c26;
 }
 @media (max-width: 720px) {
@@ -94,4 +96,26 @@
   .bubble {
     max-width: 90%;
   }
+}
+
+.date {
+  align-self: center;
+  background: #e2eeea;
+  padding: 4px 12px;
+  border-radius: 20px;
+  font-size: 12px;
+  font-weight: 500;
+  color: #466359;
+}
+.meta [data-status] {
+  display: inline-flex;
+}
+.meta [data-status='read'] {
+  color: #0069b4;
+}
+.progress {
+  padding: 4px 20px 8px;
+  color: #466359;
+  font-size: 13px;
+  text-align: right;
 }

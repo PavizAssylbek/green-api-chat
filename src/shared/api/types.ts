@@ -4,28 +4,35 @@ export type Credentials = {
   apiUrl: string
 }
 
-export type DeliveryStatus = 'queued' | 'sent' | 'delivered' | 'read' | 'failed'
+export type ApiStatus =
+  | 'sent'
+  | 'delivered'
+  | 'read'
+  | 'failed'
+  | 'noAccount'
+  | 'suspended'
+  | 'notInGroup'
 
-export type TextMessage = {
-  chatId: string
-  id: string
-  text: string
-  timestamp: number
-  direction: 'in' | 'out'
-  status?: DeliveryStatus
-}
+type MessageAddress = { chatId: string; idMessage: string }
 
-export type ChatEvent =
-  | { type: 'message'; message: TextMessage }
-  | { type: 'status'; chatId: string; id: string; status: DeliveryStatus }
+// Validated fields only. GREEN-API timestamps are whole Unix seconds.
+export type Webhook = MessageAddress &
+  (
+    | { typeWebhook: 'outgoingMessageStatus'; status: ApiStatus }
+    | {
+        typeWebhook:
+          | 'incomingMessageReceived'
+          | 'outgoingAPIMessageReceived'
+          | 'outgoingMessageReceived'
+        text: string
+        timestamp: number
+      }
+  )
 
-export type Notification = {
-  receiptId: number
-  event: ChatEvent | null
-}
-
+export type Notification = { receiptId: number; event: Webhook | null }
 export interface GreenApi {
   checkInstance(signal: AbortSignal): Promise<void>
+  checkWhatsapp(phoneId: string, signal: AbortSignal): Promise<string>
   sendMessage(
     chatId: string,
     text: string,

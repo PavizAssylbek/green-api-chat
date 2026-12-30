@@ -5,6 +5,7 @@ import {
   $activeChat,
   $chats,
   chatOpened,
+  contactResolved,
   draftChanged,
   eventReceived,
 } from '@/entities/chat'
@@ -17,12 +18,14 @@ function setup(sendMessage: () => Promise<string>) {
   const api = {
     sendMessage,
     checkInstance: vi.fn(),
+    checkWhatsapp: vi.fn(),
     receiveNotification: vi.fn(),
     deleteNotification: vi.fn(),
   }
+  const controller = new AbortController()
   const session = {
     api,
-    signal: new AbortController().signal,
+    signal: controller.signal,
     disconnect: vi.fn(),
   }
   const scope = fork({ values: [[$session, session]] })
@@ -30,7 +33,7 @@ function setup(sendMessage: () => Promise<string>) {
   const edit = scopeBind(draftChanged, { scope })
   open(first)
   edit({ chatId: first, text: 'Привет' })
-  return { scope, open, edit }
+  return { scope, open, edit, controller }
 }
 
 it('keeps the original destination, deduplicates rapid submits and preserves the other draft', async () => {
@@ -100,12 +103,15 @@ it('counts repeated delivery only once per chat and sorts by sender time', () =>
     id: 'a',
     text: 'Ответ',
     direction: 'in' as const,
-    timestamp: 2,
+    timestamp: 2000,
   }
   receive({ type: 'message', message })
   receive({ type: 'message', message })
   receive({ type: 'message', message: { ...message, chatId: first } })
-  receive({ type: 'message', message: { ...message, id: 'b', timestamp: 1 } })
+  receive({
+    type: 'message',
+    message: { ...message, id: 'b', timestamp: 1000 },
+  })
   expect(
     scope.getState($chats).find((chat) => chat.id === second)?.unread,
   ).toBe(2)
@@ -117,5 +123,38 @@ it('counts repeated delivery only once per chat and sorts by sender time', () =>
   expect(scope.getState($activeChat)).toMatchObject({
     unread: 0,
     messages: [{ id: 'b' }, { id: 'a' }],
+  })
+})
+
+it('validates the draft even when a submit bypasses the button', async () => {
+  const send = vi.fn(async () => 'sent')
+  const { scope, edit } = setup(send)
+  for (const text of ['   ', 'x'.repeat(20001)]) {
+    edit({ chatId: first, text })
+    await allSettled(sendRequested, { scope })
+    expect(scope.getState($activeChat)?.draft).toBe(text)
+  }
+  expect(send).not.toHaveBeenCalled()
+  const text = 'x'.repeat(20000)
+  edit({ chatId: first, text })
+  await allSettled(contactResolved, {
+    scope,
+    params: { phoneId: first, recipientId: '123@lid' },
+  })
+  await allSettled(sendRequested, { scope })
+  expect(send).toHaveBeenCalledWith('123@lid', text, expect.any(AbortSignal))
+})
+it('isolates a late response from the next login', async () => {
+  const send = vi.fn(async () => 'late')
+  const old = setup(send)
+  scopeBind(sendRequested, { scope: old.scope })()
+  old.controller.abort()
+  const next = setup(vi.fn())
+  await allSettled(old.scope)
+  await allSettled(sendRequested, { scope: old.scope })
+  expect(send).toHaveBeenCalledOnce()
+  expect(next.scope.getState($activeChat)).toMatchObject({
+    draft: 'Привет',
+    messages: [],
   })
 })

@@ -5,6 +5,7 @@ const baseURL = 'http://127.0.0.1:4194'
 export default defineConfig({
   testDir: './e2e',
   use: {
+    screenshot: 'only-on-failure',
     launchOptions: {
       args: ['--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1'],
     },

@@ -1,6 +1,7 @@
 import axios from 'axios'
-import { ApiError, requestError } from './errors'
-import { isRecord, isText, parseNotification } from './notifications'
+import { ApiError, instanceError, requestError } from './errors'
+import { isRecord, isNonEmptyString, isPrivateChat } from './validation'
+import { parseNotification } from './notifications'
 import type { Credentials, GreenApi } from './types'
 
 export const defaultApiUrl = 'https://api.green-api.com'
@@ -49,23 +50,36 @@ export function createGreenApi(credentials: Credentials): GreenApi {
       return response.data
     } catch (error) {
       if (signal.aborted) throw new DOMException('Aborted', 'AbortError')
-      throw requestError(error)
+      throw requestError(error, endpoint)
     }
   }
 
   return {
     async checkInstance(signal) {
       const data = await request('GET', 'getStateInstance', signal)
-      if (!isRecord(data) || data.stateInstance !== 'authorized')
-        throw new ApiError(
-          'Подключите WhatsApp в кабинете GREEN-API и повторите вход.',
-        )
+      const state = isRecord(data) ? data.stateInstance : null
+      if (state !== 'authorized') throw instanceError(state)
+    },
+    async checkWhatsapp(phoneId, signal) {
+      const data = await request('POST', 'checkWhatsapp', signal, {
+        data: { chatId: phoneId },
+      })
+      if (isRecord(data) && data.existsWhatsapp === false)
+        throw new ApiError('На этом номере нет аккаунта WhatsApp.')
+      if (
+        !isRecord(data) ||
+        data.existsWhatsapp !== true ||
+        !isPrivateChat(data.chatId) ||
+        (!data.chatId.endsWith('@lid') && data.chatId !== phoneId)
+      )
+        throw new ApiError('Не удалось подтвердить номер WhatsApp.')
+      return data.chatId
     },
     async sendMessage(chatId, text, signal) {
       const data = await request('POST', 'sendMessage', signal, {
         data: { chatId, message: text },
       })
-      if (!isRecord(data) || !isText(data.idMessage))
+      if (!isRecord(data) || !isNonEmptyString(data.idMessage))
         throw new ApiError('API не подтвердил отправку.')
       return data.idMessage
     },

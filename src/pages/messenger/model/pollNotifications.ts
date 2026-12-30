@@ -2,7 +2,7 @@ import {
   ApiError,
   errorMessage,
   type GreenApi,
-  type ChatEvent,
+  type Webhook,
 } from '@/shared/api'
 
 export type PollProblem = { message: string; stopped: boolean }
@@ -23,7 +23,7 @@ function wait(ms: number, signal: AbortSignal) {
 export async function pollNotifications(
   api: Pick<GreenApi, 'receiveNotification' | 'deleteNotification'>,
   signal: AbortSignal,
-  onEvent: (event: ChatEvent) => void,
+  onEvent: (event: Webhook) => void,
   onProblem: (problem: PollProblem | null) => void,
 ) {
   let delay = 1000

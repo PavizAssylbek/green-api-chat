@@ -1,0 +1,21 @@
+.page {
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+}
+.layout {
+  display: grid;
+  flex: 1;
+  min-height: 0;
+  grid-template-columns: clamp(308px, 29vw, 400px) minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+}
+@media (max-width: 720px) {
+  .layout {
+    grid-template-columns: 1fr;
+  }
+  .layout[data-open='true'] > aside,
+  .layout[data-open='false'] > section {
+    display: none;
+  }
+}

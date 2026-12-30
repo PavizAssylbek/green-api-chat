@@ -1,0 +1,36 @@
+body {
+  color: #172a26;
+  min-width: 320px;
+}
+h1,
+h2,
+p {
+  margin: 0;
+}
+button,
+input,
+textarea {
+  font: inherit;
+}
+:focus-visible {
+  outline: 3px solid #25a584;
+  outline-offset: 2px;
+}
+.mantine-InputWrapper-label {
+  margin-bottom: 7px;
+  font-size: 14px;
+  font-weight: 600;
+}
+.mantine-Input-input {
+  --input-bd: #d6dfdd;
+  --input-placeholder-color: #81908d;
+  font-size: 15px;
+}
+.mantine-Button-root {
+  font-weight: 600;
+}
+@media (max-width: 720px) {
+  .mantine-Input-input {
+    font-size: 16px;
+  }
+}

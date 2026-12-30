@@ -1,0 +1,17 @@
+.wrapper {
+  background: white;
+  padding: 14px 20px;
+  padding-bottom: max(14px, env(safe-area-inset-bottom));
+  border-top: 1px solid #e4ebe9;
+}
+.composer {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 12px;
+  align-items: end;
+}
+.composer textarea {
+  font-size: 16px;
+  padding-inline: 16px;
+  background: #f7f9f9;
+}

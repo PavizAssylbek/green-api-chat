@@ -1,0 +1,52 @@
+{
+  "name": "green-api-chat",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": "^22.18.0 || >=24.0.0"
+  },
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint . --max-warnings=0 && steiger src",
+    "format": "prettier --write src e2e *.config.*",
+    "check": "npm run lint && npm test && npm run build",
+    "e2e": "npm run build && playwright test",
+    "format:check": "prettier --check src e2e *.config.*"
+  },
+  "dependencies": {
+    "@mantine/core": "7.17.8",
+    "@mantine/hooks": "7.17.8",
+    "axios": "1.23.0",
+    "effector": "23.5.2",
+    "effector-react": "23.3.0",
+    "lucide-react": "0.468.0",
+    "react": "18.3.1",
+    "react-dom": "18.3.1"
+  },
+  "devDependencies": {
+    "@eslint/js": "9.39.5",
+    "@feature-sliced/steiger-plugin": "0.10.0",
+    "@playwright/test": "1.56.1",
+    "@types/react": "18.3.12",
+    "@types/react-dom": "18.3.1",
+    "@vitejs/plugin-react": "4.4.1",
+    "eslint": "9.39.5",
+    "eslint-plugin-react-hooks": "5.2.0",
+    "prettier": "3.10.3",
+    "steiger": "0.11.1",
+    "typescript": "5.9.3",
+    "typescript-eslint": "8.79.0",
+    "vite": "6.4.6",
+    "vitest": "4.1.12",
+    "@types/node": "24.10.1"
+  },
+  "prettier": {
+    "semi": false,
+    "singleQuote": true
+  }
+}

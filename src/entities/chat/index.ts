@@ -8,15 +8,9 @@ export {
   eventReceived,
   draftChanged,
   sendingStarted,
-  sendingSucceeded,
-  sendingFailed,
+  sendingFinished,
 } from './model/store'
-export type {
-  Chat,
-  ChatEvent,
-  TextMessage,
-  DeliveryStatus,
-} from './model/types'
+export type { Chat, TextMessage, DeliveryStatus } from './model/types'
 export { mapWebhook } from './lib/mapWebhook'
 
 export { phoneLabel, messageTime, dayLabel } from './lib/format'

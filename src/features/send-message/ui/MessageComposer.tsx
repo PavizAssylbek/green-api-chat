@@ -43,7 +43,7 @@ export function MessageComposer({ chat }: { chat: Chat }) {
           value={chat.draft}
           autoFocus
           aria-invalid={overLimit}
-          readOnly={chat.sending}
+          readOnly={chat.pendingSends > 0}
           onChange={(event) =>
             change({ chatId: chat.id, text: event.currentTarget.value })
           }
@@ -54,7 +54,7 @@ export function MessageComposer({ chat }: { chat: Chat }) {
               !event.nativeEvent.isComposing
             ) {
               event.preventDefault()
-              send()
+              if (!event.repeat) send()
             }
           }}
         />
@@ -62,7 +62,7 @@ export function MessageComposer({ chat }: { chat: Chat }) {
           type="submit"
           size={42}
           aria-label="Отправить"
-          loading={chat.sending}
+          loading={chat.pendingSends > 0}
           disabled={!canSendMessage(chat)}
           radius="xl"
         >

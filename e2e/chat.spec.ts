@@ -1,4 +1,5 @@
-import { test, expect, type Page, type Route } from '@playwright/test'
+import { test, expect, type Page } from '@playwright/test'
+import { mockGreenApi, incomingText } from './fixtures/greenApi'
 
 const first = '77000000001'
 const second = '77000000002'
@@ -6,10 +7,6 @@ const token = 'test-token-only'
 
 function label(phone: string) {
   return '+7 700 000 00 ' + phone.slice(-2)
-}
-function checkPhone(route: Route) {
-  const phoneId = route.request().postDataJSON().chatId
-  return route.fulfill({ json: { existsWhatsapp: true, chatId: phoneId } })
 }
 
 async function login(page: Page) {
@@ -47,62 +44,25 @@ test('connect, send, receive duplicate notifications, change chats and disconnec
   const mobile = info.project.name === 'mobile'
   const errors: string[] = []
   page.on('pageerror', (error) => errors.push(error.message))
-  const queue: unknown[] = []
-  const deleted: string[] = []
-  const sent: unknown[] = []
-
-  await page.route(
-    (url) => url.protocol === 'https:',
-    async (route) => {
-      const request = route.request()
-      const url = new URL(request.url())
-      const method = url.pathname.split('/')[2]
-      if (url.host !== 'api.green-api.com') return route.abort()
-      if (method === 'checkWhatsapp') return checkPhone(route)
-      if (method === 'getStateInstance')
-        return route.fulfill({ json: { stateInstance: 'authorized' } })
-      if (method === 'receiveNotification')
-        return route.fulfill({
-          body: JSON.stringify(queue[0] ?? null),
-          contentType: 'application/json',
-        })
-      if (method === 'deleteNotification') {
-        deleted.push(url.pathname.split('/').at(-1)!)
-        queue.shift()
-        return route.fulfill({ json: { result: true } })
-      }
-      if (method === 'sendMessage') {
-        const body = request.postDataJSON()
-        sent.push(body)
-        const incoming = {
-          typeWebhook: 'incomingMessageReceived',
-          idMessage: 'in-1',
-          timestamp: Math.floor(Date.now() / 1000),
-          senderData: { chatId: body.chatId },
-          messageData: {
-            typeMessage: 'textMessage',
-            textMessageData: { textMessage: 'Привет! Всё работает.' },
+  const api = await mockGreenApi(page, {
+    send(body, queue, route) {
+      const incoming = incomingText(body.chatId, 'Привет! Всё работает.')
+      queue.push(
+        {
+          receiptId: 1,
+          body: {
+            typeWebhook: 'outgoingMessageStatus',
+            chatId: body.chatId,
+            idMessage: 'out-1',
+            status: 'delivered',
           },
-        }
-        queue.push(
-          {
-            receiptId: 1,
-            body: {
-              typeWebhook: 'outgoingMessageStatus',
-              chatId: body.chatId,
-              idMessage: 'out-1',
-              status: 'delivered',
-            },
-          },
-          { receiptId: 2, body: incoming },
-          { receiptId: 3, body: incoming },
-        )
-        return route.fulfill({ json: { idMessage: 'out-1' } })
-      }
-      return route.abort()
+        },
+        { receiptId: 2, body: incoming },
+        { receiptId: 3, body: incoming },
+      )
+      return route.fulfill({ json: { idMessage: 'out-1' } })
     },
-  )
-
+  })
   await login(page)
   await expect(page.getByText('Здесь пока пусто')).toBeVisible()
   await createChat(page, first)
@@ -110,8 +70,8 @@ test('connect, send, receive duplicate notifications, change chats and disconnec
   await expect(composer).toBeFocused()
   await composer.fill('Привет! Как связь?')
   await composer.press('Enter')
-  await expect.poll(() => deleted).toEqual(['1', '2', '3'])
-  expect(sent).toEqual([
+  await expect.poll(() => api.deleted).toEqual([1, 2, 3])
+  expect(api.sent).toEqual([
     { chatId: first + '@c.us', message: 'Привет! Как связь?' },
   ])
   const history = page.getByRole('log')
@@ -159,108 +119,60 @@ test('connect, send, receive duplicate notifications, change chats and disconnec
 test('network loss restarts polling without retrying an uncertain send', async ({
   page,
 }) => {
-  let reads = 0
-  let sends = 0
-  await page.route(
-    (url) => url.protocol === 'https:',
-    (route) => {
-      const method = new URL(route.request().url()).pathname.split('/')[2]
-      switch (method) {
-        case 'checkWhatsapp':
-          return checkPhone(route)
-        case 'getStateInstance':
-          return route.fulfill({ json: { stateInstance: 'authorized' } })
-        case 'receiveNotification':
-          reads++
-          if (reads === 1) return route.abort('internetdisconnected')
-          return route.fulfill({
-            body: 'null',
-            contentType: 'application/json',
-          })
-        case 'sendMessage':
-          sends++
-          return route.abort('connectionreset')
-        default:
-          return route.abort()
-      }
-    },
-  )
+  const api = await mockGreenApi(page, {
+    offlineOnce: true,
+    send: (_body, _queue, route) => route.abort('connectionreset'),
+  })
   await login(page)
   const alert = page.getByRole('alert')
   await expect(alert).toContainText('Восстанавливаем связь')
   await expect(alert).toHaveCount(0)
-  expect(reads).toBeGreaterThan(1)
+  expect(api.reads).toBeGreaterThan(1)
   await createChat(page, first)
   const composer = page.getByLabel('Сообщение', { exact: true })
   await composer.fill('Проверка связи')
   await page.getByRole('button', { name: 'Отправить' }).click()
   await expect(alert).toContainText('проверьте доставку')
   await expect(composer).toHaveValue('Проверка связи')
-  const readsAfterFailure = reads
-  await expect.poll(() => reads).toBeGreaterThan(readsAfterFailure)
-  expect(sends).toBe(1)
+  const readsAfterFailure = api.reads
+  await expect.poll(() => api.reads).toBeGreaterThan(readsAfterFailure)
+  expect(api.sent).toHaveLength(1)
 })
 
 test('resolves a private contact and combines quotes and statuses across both IDs', async ({
   page,
 }) => {
   const lid = '910000001@lid'
-  const queue: unknown[] = []
-  let destination = ''
-  let checks = 0
-  await page.route('https://**/*', (route) => {
-    const request = route.request()
-    switch (new URL(request.url()).pathname.split('/')[2]) {
-      case 'getStateInstance':
-        return route.fulfill({ json: { stateInstance: 'authorized' } })
-      case 'checkWhatsapp':
-        checks++
-        return route.fulfill({
-          json:
-            checks === 1
-              ? { existsWhatsapp: false }
-              : { existsWhatsapp: true, chatId: lid },
-        })
-      case 'receiveNotification':
-        return route.fulfill({
-          body: JSON.stringify(queue[0] ?? null),
-          contentType: 'application/json',
-        })
-      case 'deleteNotification':
-        queue.shift()
-        return route.fulfill({ json: { result: true } })
-      case 'sendMessage': {
-        destination = request.postDataJSON().chatId
+  const api = await mockGreenApi(page, {
+    checkPhone: (phone) => (phone === first + '@c.us' ? lid : null),
+    send(_body, queue, route) {
+      queue.push({
+        receiptId: 1,
+        body: {
+          typeWebhook: 'outgoingMessageStatus',
+          chatId: lid,
+          idMessage: 'sent',
+          status: 'suspended',
+        },
+      })
+      for (const chatId of [lid, first + '@c.us']) {
         queue.push({
-          receiptId: 1,
+          receiptId: queue.length + 1,
           body: {
-            typeWebhook: 'outgoingMessageStatus',
-            chatId: lid,
-            idMessage: 'sent',
-            status: 'suspended',
+            typeWebhook: 'incomingMessageReceived',
+            idMessage: 'reply',
+            senderData: { chatId },
+            timestamp: Math.floor(Date.now() / 1000) + 1,
+            messageData: {
+              typeMessage: 'quotedMessage',
+              extendedTextMessageData: { text: 'Вижу ответ' },
+              quotedMessage: { textMessage: 'Старый текст' },
+            },
           },
         })
-        for (const chatId of [lid, first + '@c.us']) {
-          queue.push({
-            receiptId: queue.length + 1,
-            body: {
-              typeWebhook: 'incomingMessageReceived',
-              idMessage: 'reply',
-              senderData: { chatId },
-              timestamp: Math.floor(Date.now() / 1000) + 1,
-              messageData: {
-                typeMessage: 'quotedMessage',
-                extendedTextMessageData: { text: 'Вижу ответ' },
-                quotedMessage: { textMessage: 'Старый текст' },
-              },
-            },
-          })
-        }
-        return route.fulfill({ json: { idMessage: 'sent' } })
       }
-      default:
-        return route.abort()
-    }
+      return route.fulfill({ json: { idMessage: 'sent' } })
+    },
   })
   await login(page)
   await page.getByRole('button', { name: 'Новый чат' }).click()
@@ -291,45 +203,86 @@ test('resolves a private contact and combines quotes and statuses across both ID
   const log = page.getByRole('log')
   await expect(log).toContainText('Отправка ограничена')
   await expect(log).toContainText('Вижу ответ')
-  await expect.poll(() => queue.length).toBe(0)
+  await expect.poll(() => api.queue.length).toBe(0)
   await expect(log.getByRole('article')).toHaveCount(2)
   await expect(log).not.toContainText('Старый текст')
-  expect(destination).toBe(lid)
+  expect(api.sent[0]?.chatId).toBe(lid)
   const back = page.getByRole('button', { name: 'К списку чатов' })
   if (await back.isVisible()) await back.click()
   await createChat(page, first)
-  expect(checks).toBe(2)
+  expect(api.checks).toBe(2)
   await expect(log.getByRole('article')).toHaveCount(2)
 })
 
-test('pauses a malformed queue and resumes only on user action', async ({
+test('holding Enter after a reset does not send again until a fresh press', async ({
   page,
 }) => {
-  let reads = 0
-  let deletes = 0
-  await page.route('https://**/*', (route) => {
-    switch (new URL(route.request().url()).pathname.split('/')[2]) {
-      case 'getStateInstance':
-        return route.fulfill({ json: { stateInstance: 'authorized' } })
-      case 'receiveNotification':
-        if (++reads === 1)
-          return route.fulfill({
-            json: {
-              receiptId: 8,
-              body: { typeWebhook: 'incomingMessageReceived' },
-            },
-          })
-        return route.fulfill({ body: 'null', contentType: 'application/json' })
-      case 'deleteNotification':
-        deletes++
-    }
-    return route.abort()
+  const api = await mockGreenApi(page, {
+    send: (_body, _queue, route) => route.abort('connectionreset'),
   })
   await login(page)
-  await expect(page.getByRole('alert')).toContainText('осталось в очереди')
-  expect(reads).toBe(1)
+  await createChat(page, first)
+  const composer = page.getByLabel('Сообщение', { exact: true })
+  await composer.fill('Один раз')
+  await page.keyboard.down('Enter')
+  await expect(page.getByRole('alert')).toContainText('проверьте доставку')
+  await page.keyboard.down('Enter')
+  await page.keyboard.up('Enter')
+  const reads = api.reads
+  await expect.poll(() => api.reads).toBeGreaterThan(reads)
+  expect(api.sent).toHaveLength(1)
+  await composer.press('Enter')
+  await expect.poll(() => api.sent.length).toBe(2)
+})
+
+test('shows a delayed SendMessage before its same-second reply', async ({
+  page,
+}) => {
+  await page.clock.setFixedTime(new Date(1700000000100))
+  const history = page.getByRole('log')
+  await mockGreenApi(page, {
+    async send(body, queue, route) {
+      queue.push({
+        receiptId: 1,
+        body: incomingText(body.chatId, 'Ответ', 1700000000),
+      })
+      await history.getByText('Ответ').waitFor()
+      await route.fulfill({ json: { idMessage: 'out' } })
+    },
+  })
+  await login(page)
+  await createChat(page, first)
+  const composer = page.getByLabel('Сообщение', { exact: true })
+  await composer.fill('Вопрос')
+  await composer.press('Enter')
+  await expect(history.locator('article p')).toHaveText(['Вопрос', 'Ответ'])
+})
+
+test('a retry keeps a malformed FIFO head until the user confirms skipping it', async ({
+  page,
+}) => {
+  const api = await mockGreenApi(page)
+  api.queue.push(
+    { receiptId: 8, body: { typeWebhook: 'incomingMessageReceived' } },
+    {
+      receiptId: 9,
+      body: incomingText(first + '@c.us', 'Следующее сообщение'),
+    },
+  )
+  await login(page)
+  const alert = page.getByRole('alert')
+  await expect(alert).toContainText('осталось в очереди')
   await page.getByRole('button', { name: 'Возобновить получение' }).click()
-  await expect.poll(() => reads).toBeGreaterThan(1)
-  await expect(page.getByRole('alert')).toHaveCount(0)
-  expect(deletes).toBe(0)
+  await expect.poll(() => api.reads).toBe(2)
+  await expect(alert).toContainText('осталось в очереди')
+  const skip = page.getByRole('button', { name: 'Пропустить уведомление' })
+  page.once('dialog', (dialog) => dialog.dismiss())
+  await skip.click()
+  expect(api.deleted).toEqual([])
+  expect(api.queue[0]?.receiptId).toBe(8)
+  page.once('dialog', (dialog) => dialog.accept())
+  await skip.click()
+  await expect.poll(() => api.deleted).toEqual([8, 9])
+  await expect(alert).toHaveCount(0)
+  await expect(page.getByText('Следующее сообщение')).toBeVisible()
 })

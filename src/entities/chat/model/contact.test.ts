@@ -56,6 +56,7 @@ it('combines both histories and early delivery statuses after CheckWhatsapp', ()
   ])
   expect(applyChatEvent(state, incoming, phoneId)).toBe(state)
 })
+
 it('keeps the status of a duplicate sent under a different address', () => {
   let state = applyChatEvent(empty, outgoing, null)
   state = applyChatEvent(

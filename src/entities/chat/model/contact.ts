@@ -1,61 +1,83 @@
-import { emptyChat, mergeDeliveryStatus } from './messages'
-import type { Inbox, TextMessage } from './types'
+import {
+  emptyChat,
+  mergeDeliveryStatus,
+  statusKey,
+  updateChat,
+} from './messages'
+import type { DeliveryStatus, Inbox, TextMessage } from './types'
 
 export type Contact = { phoneId: string; recipientId: string }
 
-// Only CheckWhatsapp may establish that the phone and LID belong to one person.
-export function linkContact(
-  state: Inbox,
+export function mergeDrafts(first: string, second: string) {
+  if (first === second) return first
+  return [first, second].filter(Boolean).join('\n')
+}
+
+function mergePendingStatuses(
+  statuses: Inbox['earlyStatuses'],
   { phoneId, recipientId }: Contact,
-): Inbox {
-  const byPhone = state.chats.find((chat) => chat.id === phoneId)
-  const byLid =
+) {
+  const merged = new Map(statuses)
+  if (phoneId === recipientId) return merged
+
+  const prefix = statusKey(recipientId, '')
+  for (const [key, status] of statuses) {
+    if (!key.startsWith(prefix)) continue
+    const phoneKey = statusKey(phoneId, key.slice(prefix.length))
+    merged.set(phoneKey, mergeDeliveryStatus(merged.get(phoneKey), status))
+    merged.delete(key)
+  }
+  return merged
+}
+
+// Consume matching statuses from the new map, leaving the previous inbox intact.
+function mergeContactMessages(
+  phoneId: string,
+  history: TextMessage[],
+  pending: Map<string, DeliveryStatus>,
+) {
+  const messages = new Map<string, TextMessage>()
+  for (const message of history) {
+    const key = statusKey(phoneId, message.id)
+    const previous = messages.get(message.id)
+    const merged = { ...(previous ?? message), chatId: phoneId }
+    if (merged.direction === 'out') {
+      const status = mergeDeliveryStatus(merged.status, message.status)
+      merged.status = mergeDeliveryStatus(status, pending.get(key))
+    }
+    messages.set(message.id, merged)
+    pending.delete(key)
+  }
+  return [...messages.values()].sort((a, b) => a.timestamp - b.timestamp)
+}
+
+// Only CheckWhatsapp may establish that the phone and LID belong to one person.
+export function linkContact(state: Inbox, contact: Contact): Inbox {
+  const { phoneId, recipientId } = contact
+  const phone =
+    state.chats.find((chat) => chat.id === phoneId) ?? emptyChat(phoneId)
+  if (phone.recipientId === recipientId)
+    return updateChat(state, phoneId, () => ({ unread: 0 }))
+
+  const lid =
     recipientId === phoneId
       ? undefined
       : state.chats.find((chat) => chat.id === recipientId)
-  const current = byPhone ?? emptyChat(phoneId)
+  const aliases = new Map(state.aliases).set(recipientId, phoneId)
+  const earlyStatuses = mergePendingStatuses(state.earlyStatuses, contact)
   const merged = {
-    ...current,
+    ...phone,
     recipientId,
     unread: 0,
-    draft: current.draft || byLid?.draft || '',
-    sending: current.sending || Boolean(byLid?.sending),
-    error: current.error ?? byLid?.error ?? null,
+    messages: mergeContactMessages(
+      phoneId,
+      [...phone.messages, ...(lid?.messages ?? [])],
+      earlyStatuses,
+    ),
+    draft: mergeDrafts(phone.draft, lid?.draft ?? ''),
+    pendingSends: phone.pendingSends + (lid?.pendingSends ?? 0),
+    error: phone.error ?? lid?.error ?? null,
   }
-  const aliases = new Map(state.aliases)
-  aliases.set(recipientId, phoneId)
-  const others = state.chats.filter(
-    (chat) => chat !== byPhone && chat !== byLid,
-  )
-  const earlyStatuses = new Map(state.earlyStatuses)
-  // A status can arrive before either history contains the message.
-  if (recipientId !== phoneId) {
-    const prefix = recipientId + ':'
-    for (const [key, status] of state.earlyStatuses) {
-      if (!key.startsWith(prefix)) continue
-      const target = phoneId + ':' + key.slice(prefix.length)
-      earlyStatuses.set(
-        target,
-        mergeDeliveryStatus(earlyStatuses.get(target), status),
-      )
-      earlyStatuses.delete(key)
-    }
-  }
-
-  const messages = new Map<string, TextMessage>()
-  for (const message of [...current.messages, ...(byLid?.messages ?? [])]) {
-    const key = phoneId + ':' + message.id
-    const previous = messages.get(message.id)
-    const next = { ...(previous ?? message), chatId: phoneId }
-    if (next.direction === 'out') {
-      const status = mergeDeliveryStatus(previous?.status, message.status)
-      next.status = mergeDeliveryStatus(status, earlyStatuses.get(key))
-    }
-    messages.set(message.id, next)
-    earlyStatuses.delete(key)
-  }
-  merged.messages = [...messages.values()].sort(
-    (a, b) => a.timestamp - b.timestamp,
-  )
-  return { aliases, earlyStatuses, chats: [merged, ...others] }
+  const remaining = state.chats.filter((chat) => chat !== phone && chat !== lid)
+  return { aliases, earlyStatuses, chats: [merged, ...remaining] }
 }

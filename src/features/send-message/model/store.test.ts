@@ -55,7 +55,7 @@ it('keeps the original destination, deduplicates rapid submits and preserves the
   open(first)
   expect(scope.getState($activeChat)).toMatchObject({
     draft: '',
-    sending: false,
+    pendingSends: 0,
     messages: [{ id: 'm1', text: 'Привет' }],
   })
   expect(fork().getState($chats)).toEqual([])
@@ -67,7 +67,7 @@ it('keeps text after an uncertain send and never retries automatically', async (
   await allSettled(sendRequested, { scope })
   expect(send).toHaveBeenCalledTimes(1)
   const chat = scope.getState($activeChat)
-  expect(chat).toMatchObject({ draft: 'Привет', sending: false, messages: [] })
+  expect(chat).toMatchObject({ draft: 'Привет', pendingSends: 0, messages: [] })
   expect(chat?.error).toContain('проверьте доставку')
   expect(chat?.error).not.toContain('secret')
 })
@@ -86,6 +86,7 @@ it('merges an echo and early status with the send response regardless of arrival
       text: 'Привет',
       timestamp: 1,
       direction: 'out',
+      status: 'queued',
     },
   })
   await allSettled(scope)
@@ -144,6 +145,7 @@ it('validates the draft even when a submit bypasses the button', async () => {
   await allSettled(sendRequested, { scope })
   expect(send).toHaveBeenCalledWith('123@lid', text, expect.any(AbortSignal))
 })
+
 it('isolates a late response from the next login', async () => {
   const send = vi.fn(async () => 'late')
   const old = setup(send)
@@ -158,3 +160,97 @@ it('isolates a late response from the next login', async () => {
     messages: [],
   })
 })
+
+it('keeps the send between an earlier message and a fast reply in the same second', async () => {
+  const clock = vi.spyOn(Date, 'now').mockReturnValue(1700000000450)
+  try {
+    const { scope } = setup(async () => 'question')
+    const receive = scopeBind(eventReceived, { scope })
+    const incoming = (id: string) =>
+      receive({
+        type: 'message',
+        message: {
+          id,
+          chatId: first,
+          text: id,
+          timestamp: 1700000000000,
+          direction: 'in',
+        },
+      })
+    incoming('earlier')
+    scopeBind(sendRequested, { scope })()
+    incoming('reply')
+    await allSettled(scope)
+    expect(scope.getState($activeChat)?.messages.map((m) => m.id)).toEqual([
+      'earlier',
+      'question',
+      'reply',
+    ])
+  } finally {
+    clock.mockRestore()
+  }
+})
+
+it('corrects local clock skew on a server echo without losing the delivery status', async () => {
+  const { scope } = setup(async () => 'out')
+  await allSettled(sendRequested, { scope })
+  const receive = scopeBind(eventReceived, { scope })
+  receive({ type: 'status', chatId: first, id: 'out', status: 'read' })
+  receive({
+    type: 'message',
+    message: {
+      id: 'reply',
+      chatId: first,
+      direction: 'in',
+      text: 'Ответ',
+      timestamp: 2000,
+    },
+  })
+  receive({
+    type: 'message',
+    message: {
+      id: 'out',
+      chatId: first,
+      direction: 'out',
+      text: 'Привет',
+      status: 'queued',
+      timestamp: 1000,
+    },
+  })
+  expect(scope.getState($activeChat)?.messages).toMatchObject([
+    { id: 'out', timestamp: 1000, status: 'read' },
+    { id: 'reply' },
+  ])
+})
+
+const lid = '123@lid'
+
+it('keeps both unsent drafts when two addresses resolve to one contact', async () => {
+  const { scope, open, edit } = setup(vi.fn())
+  open(lid)
+  edit({ chatId: lid, text: 'Второй текст' })
+  await allSettled(contactResolved, {
+    scope,
+    params: { phoneId: first, recipientId: lid },
+  })
+  expect(scope.getState($activeChat)?.draft).toBe('Привет\nВторой текст')
+})
+
+it.each([true, false])(
+  'preserves unsent text when a LID send finishes after contact resolution (success %s)',
+  async (success) => {
+    const { scope, open, edit } = setup(async () => {
+      if (!success) throw new Error()
+      return 'out'
+    })
+    open(lid)
+    edit({ chatId: lid, text: 'Отправляемое' })
+    scopeBind(sendRequested, { scope })()
+    scopeBind(contactResolved, { scope })({ phoneId: first, recipientId: lid })
+    await allSettled(scope)
+    const chat = scope.getState($activeChat)
+    expect(chat?.draft).toBe(success ? 'Привет' : 'Привет\nОтправляемое')
+    expect(chat?.messages).toHaveLength(success ? 1 : 0)
+    expect(chat?.id).toBe(first)
+  },
+)

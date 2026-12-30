@@ -6,30 +6,46 @@ export type DeliveryStatus =
   | 'failed'
   | 'noAccount'
   | 'suspended'
-export type TextMessage = {
+
+type MessageBase = {
   id: string
   chatId: string
   text: string
   timestamp: number
-  direction: 'in' | 'out'
-  status?: DeliveryStatus
 }
+
+export type TextMessage = MessageBase &
+  (
+    | { direction: 'in'; status?: never }
+    | { direction: 'out'; status: DeliveryStatus }
+  )
+
 export type StatusChange = {
   type: 'status'
   chatId: string
   id: string
   status: DeliveryStatus
 }
-export type ChatEvent = { type: 'message'; message: TextMessage } | StatusChange
+
+export type MessageEvent = {
+  type: 'message'
+  message: TextMessage
+  // The history length at submit time. Webhooks do not supply a position.
+  insertAt?: number
+}
+
+export type ChatEvent = MessageEvent | StatusChange
+
 export type Chat = {
   id: string
   recipientId?: string
   messages: TextMessage[]
   draft: string
-  sending: boolean
+  pendingSends: number
   error: string | null
   unread: number
 }
+
 export type Inbox = {
   chats: Chat[]
   earlyStatuses: Map<string, DeliveryStatus>

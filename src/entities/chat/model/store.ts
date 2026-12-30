@@ -1,5 +1,5 @@
 import { combine, createEvent, createStore, sample } from 'effector'
-import { linkContact, type Contact } from './contact'
+import { linkContact, mergeDrafts, type Contact } from './contact'
 import { applyChatEvent, emptyChat, updateChat } from './messages'
 import type { Inbox, ChatEvent } from './types'
 
@@ -9,8 +9,10 @@ export const chatClosed = createEvent()
 export const eventReceived = createEvent<ChatEvent>()
 export const draftChanged = createEvent<{ chatId: string; text: string }>()
 export const sendingStarted = createEvent<string>()
-export const sendingFailed = createEvent<{ chatId: string; reason: string }>()
-export const sendingSucceeded = createEvent<string>()
+export const sendingFinished = createEvent<{
+  chatId: string
+  failure?: { draft: string; reason: string }
+}>()
 
 export const $activeChatId = createStore<string | null>(null)
   .on(chatOpened, (_, id) => id)
@@ -25,20 +27,25 @@ const $inbox = createStore<Inbox>({
   .on(contactResolved, linkContact)
   .on(chatOpened, (state, id) => {
     if (state.chats.some((chat) => chat.id === id))
-      return updateChat(state, id, { unread: 0 })
+      return updateChat(state, id, () => ({ unread: 0 }))
     return { ...state, chats: [emptyChat(id), ...state.chats] }
   })
   .on(draftChanged, (state, { chatId, text }) =>
-    updateChat(state, chatId, { draft: text, error: null }),
+    updateChat(state, chatId, () => ({ draft: text, error: null })),
   )
   .on(sendingStarted, (state, chatId) =>
-    updateChat(state, chatId, { sending: true, error: null }),
+    updateChat(state, chatId, (chat) => ({
+      pendingSends: chat.pendingSends + 1,
+      draft: '',
+      error: null,
+    })),
   )
-  .on(sendingSucceeded, (state, chatId) =>
-    updateChat(state, chatId, { sending: false, draft: '' }),
-  )
-  .on(sendingFailed, (state, { chatId, reason }) =>
-    updateChat(state, chatId, { sending: false, error: reason }),
+  .on(sendingFinished, (state, { chatId, failure }) =>
+    updateChat(state, chatId, (chat) => ({
+      pendingSends: chat.pendingSends - 1,
+      draft: failure ? mergeDrafts(chat.draft, failure.draft) : chat.draft,
+      error: failure?.reason ?? chat.error,
+    })),
   )
 
 sample({

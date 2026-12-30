@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Alert, Button } from '@mantine/core'
 import { useUnit } from 'effector-react'
+import { errorMessage } from '@/shared/api'
 import { ChatList } from '@/widgets/chat-list'
 import { Conversation } from '@/widgets/conversation'
 import { $session } from '@/entities/session'
@@ -14,6 +15,7 @@ export function MessengerPage({ onExit }: { onExit: () => void }) {
     $activeChat,
     eventReceived,
   ])
+  const [skipping, setSkipping] = useState(false)
   const [attempt, setAttempt] = useState(0)
   const [problem, setProblem] = useState<PollProblem | null>(null)
 
@@ -30,6 +32,33 @@ export function MessengerPage({ onExit }: { onExit: () => void }) {
     return () => controller.abort()
   }, [session, receive, attempt])
 
+  function resume() {
+    setProblem(null)
+    setAttempt((n) => n + 1)
+  }
+
+  async function skipMalformed() {
+    const receiptId = problem?.malformedReceiptId
+    if (!session || !receiptId || skipping) return
+    if (
+      !window.confirm(
+        'Удалить это уведомление из очереди GREEN-API безвозвратно? Восстановить сообщение будет невозможно.',
+      )
+    )
+      return
+    setSkipping(true)
+    try {
+      await session.api.deleteNotification(receiptId, session.signal)
+      if (!session.signal.aborted) resume()
+    } catch (error) {
+      // The delete may have reached the server. Re-read before offering another skip.
+      if (!session.signal.aborted)
+        setProblem({ message: errorMessage(error), stopped: true })
+    } finally {
+      setSkipping(false)
+    }
+  }
+
   function disconnect() {
     session?.disconnect()
     onExit()
@@ -45,16 +74,30 @@ export function MessengerPage({ onExit }: { onExit: () => void }) {
         >
           {problem.message}{' '}
           {problem.stopped ? (
-            <Button
-              variant="white"
-              size="xs"
-              onClick={() => {
-                setProblem(null)
-                setAttempt((n) => n + 1)
-              }}
-            >
-              Возобновить получение
-            </Button>
+            <>
+              {problem.malformedReceiptId && (
+                <>
+                  Пока это событие в начале очереди, новые сообщения не
+                  поступят.{' '}
+                  <Button
+                    color="red"
+                    size="xs"
+                    loading={skipping}
+                    onClick={skipMalformed}
+                  >
+                    Пропустить уведомление
+                  </Button>{' '}
+                </>
+              )}
+              <Button
+                variant="white"
+                size="xs"
+                disabled={skipping}
+                onClick={resume}
+              >
+                Возобновить получение
+              </Button>
+            </>
           ) : (
             'Восстанавливаем связь…'
           )}

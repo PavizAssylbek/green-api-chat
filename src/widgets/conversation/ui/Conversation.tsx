@@ -89,7 +89,7 @@ export function Conversation({ chat }: { chat: Chat | null }) {
         </div>
       </header>
       <MessageHistory messages={chat.messages} />
-      {chat.sending && (
+      {chat.pendingSends > 0 && (
         <p role="status" className={styles.progress}>
           Отправка…
         </p>

@@ -23,7 +23,7 @@ const ChatRow = memo(function ChatRow({
 }) {
   const select = useUnit(chatOpened)
   const last = chat.messages.at(-1)
-  const draft = chat.draft && !chat.sending
+  const draft = chat.draft
   return (
     <UnstyledButton
       onClick={() => select(chat.id)}

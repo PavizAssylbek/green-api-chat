@@ -3,8 +3,7 @@ import {
   $activeChat,
   eventReceived,
   sendingStarted,
-  sendingFailed,
-  sendingSucceeded,
+  sendingFinished,
   type Chat,
   type TextMessage,
 } from '@/entities/chat'
@@ -13,9 +12,10 @@ import { errorMessage } from '@/shared/api'
 
 export const sendRequested = createEvent()
 export const messageLimit = 20_000
+
 export function canSendMessage(chat: Chat) {
   return (
-    !chat.sending &&
+    chat.pendingSends === 0 &&
     chat.draft.length <= messageLimit &&
     Boolean(chat.draft.trim())
   )
@@ -56,27 +56,32 @@ sample({
     ),
   target: sendMessageFx,
 })
+
 sample({
   clock: sendMessageFx,
   fn: ({ chat }) => chat.id,
   target: sendingStarted,
 })
+
 sample({
-  clock: sendMessageFx.doneData,
-  fn: (message) => ({ type: 'message' as const, message }),
+  clock: sendMessageFx.done,
+  fn: ({ params, result }) => ({
+    type: 'message' as const,
+    message: result,
+    insertAt: params.chat.messages.length,
+  }),
   target: eventReceived,
 })
+
 sample({
-  clock: sendMessageFx.doneData,
-  fn: (message) => message.chatId,
-  target: sendingSucceeded,
-})
-sample({
-  clock: sendMessageFx.fail,
-  fn: ({ params, error }) => ({
-    chatId: params.chat.id,
-    reason:
-      errorMessage(error) + ' Перед повторной отправкой проверьте доставку.',
-  }),
-  target: sendingFailed,
+  clock: sendMessageFx.finally,
+  fn: (outcome) => {
+    const { chat } = outcome.params
+    if (outcome.status === 'done') return { chatId: chat.id }
+    const reason =
+      errorMessage(outcome.error) +
+      ' Перед повторной отправкой проверьте доставку.'
+    return { chatId: chat.id, failure: { draft: chat.draft, reason } }
+  },
+  target: sendingFinished,
 })

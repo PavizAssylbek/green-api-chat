@@ -115,6 +115,7 @@ it('cancels the retry timer immediately on logout', async () => {
   expect(vi.getTimerCount()).toBe(0)
   expect(api.receiveNotification).toHaveBeenCalledOnce()
 })
+
 it('leaves an unprocessed notification in the queue', async () => {
   const api = {
     receiveNotification: vi.fn().mockResolvedValue(item),

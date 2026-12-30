@@ -3,59 +3,36 @@ import { ActionIcon, Button, Modal, TextInput } from '@mantine/core'
 import { useDisclosure } from '@mantine/hooks'
 import { Phone, SquarePen } from 'lucide-react'
 import { useUnit } from 'effector-react'
-import { contactResolved, chatOpened, $chats } from '@/entities/chat'
-import { $session } from '@/entities/session'
 import { errorMessage } from '@/shared/api'
-import { toChatId } from '../model/phone'
+import { openChatFx } from '../model/openChat'
 
 export function StartChat() {
   const [opened, { open, close }] = useDisclosure()
   const [error, setError] = useState('')
-  const [busy, setBusy] = useState(false)
+  const [openChat, busy] = useUnit([openChatFx, openChatFx.pending])
   const pending = useRef<AbortController | null>(null)
-  const [session, chats, select, resolve] = useUnit([
-    $session,
-    $chats,
-    chatOpened,
-    contactResolved,
-  ])
 
   function dismiss() {
     pending.current?.abort()
     pending.current = null
-    setBusy(false)
     setError('')
     close()
   }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (!session || pending.current) return
-    const phoneId = toChatId(
-      String(new FormData(event.currentTarget).get('phone')),
-    )
-    if (!phoneId) return setError('Введите от 8 до 15 цифр с кодом страны.')
-    if (chats.some((chat) => chat.id === phoneId && chat.recipientId)) {
-      select(phoneId)
-      dismiss()
-      return
-    }
+    if (pending.current) return
+    const phone = String(new FormData(event.currentTarget).get('phone'))
     const controller = new AbortController()
     pending.current = controller
-    const signal = AbortSignal.any([session.signal, controller.signal])
-    setBusy(true)
     setError('')
     try {
-      const recipientId = await session.api.checkWhatsapp(phoneId, signal)
-      if (signal.aborted) return
-      resolve({ phoneId, recipientId })
-      dismiss()
+      await openChat({ phone, signal: controller.signal })
+      if (!controller.signal.aborted) dismiss()
     } catch (error) {
-      if (!signal.aborted) {
-        pending.current = null
-        setBusy(false)
-        setError(errorMessage(error))
-      }
+      if (controller.signal.aborted) return
+      pending.current = null
+      setError(errorMessage(error))
     }
   }
 

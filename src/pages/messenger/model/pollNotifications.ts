@@ -1,11 +1,16 @@
 import {
   ApiError,
+  MalformedNotification,
   errorMessage,
   type GreenApi,
   type Webhook,
 } from '@/shared/api'
 
-export type PollProblem = { message: string; stopped: boolean }
+export type PollProblem = {
+  message: string
+  stopped: boolean
+  malformedReceiptId?: number
+}
 
 function wait(ms: number, signal: AbortSignal) {
   return new Promise<void>((resolve) => {
@@ -43,7 +48,10 @@ export async function pollNotifications(
     } catch (error) {
       if (signal.aborted) return
       const stopped = !(error instanceof ApiError && error.retryable)
-      onProblem({ message: errorMessage(error), stopped })
+      const problem: PollProblem = { message: errorMessage(error), stopped }
+      if (error instanceof MalformedNotification)
+        problem.malformedReceiptId = error.receiptId
+      onProblem(problem)
       if (stopped) return
       await wait(delay, signal)
       delay = Math.min(delay * 2, 15_000)

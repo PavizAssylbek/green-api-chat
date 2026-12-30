@@ -2,10 +2,10 @@ import { ApiError } from './errors'
 import { isRecord, isNonEmptyString, isPrivateChat } from './validation'
 import type { Webhook, Notification, ApiStatus } from './types'
 
-function malformed(): never {
-  throw new ApiError(
-    'Не удалось прочитать уведомление GREEN-API. Оно осталось в очереди.',
-  )
+export class MalformedNotification extends ApiError {
+  constructor(readonly receiptId?: number) {
+    super('Не удалось прочитать уведомление GREEN-API. Оно осталось в очереди.')
+  }
 }
 
 function parseStatus(value: unknown): ApiStatus | null {
@@ -25,8 +25,9 @@ function parseStatus(value: unknown): ApiStatus | null {
   }
 }
 
-function readText(data: unknown): string | null {
-  if (!isRecord(data) || !isNonEmptyString(data.typeMessage)) return malformed()
+// null means intentionally unsupported. undefined indicates broken data.
+function readText(data: unknown): string | null | undefined {
+  if (!isRecord(data) || !isNonEmptyString(data.typeMessage)) return undefined
   let text: unknown
   switch (data.typeMessage) {
     case 'textMessage':
@@ -41,17 +42,19 @@ function readText(data: unknown): string | null {
     default:
       return null
   }
-  if (!isNonEmptyString(text)) return malformed()
+  if (!isNonEmptyString(text)) return undefined
   return text
 }
 
-function parseWebhook(body: Record<string, unknown>): Webhook | null {
+function parseWebhook(
+  body: Record<string, unknown>,
+): Webhook | null | undefined {
   const { typeWebhook, idMessage, senderData, timestamp } = body
-  if (!isNonEmptyString(typeWebhook)) return malformed()
+  if (!isNonEmptyString(typeWebhook)) return undefined
   if (typeWebhook === 'outgoingMessageStatus') {
     const status = parseStatus(body.status)
     if (!status || !isPrivateChat(body.chatId)) return null
-    if (!isNonEmptyString(idMessage)) return malformed()
+    if (!isNonEmptyString(idMessage)) return undefined
     return { typeWebhook, chatId: body.chatId, idMessage, status }
   }
   if (
@@ -61,13 +64,13 @@ function parseWebhook(body: Record<string, unknown>): Webhook | null {
   )
     return null
   if (!isRecord(senderData) || !isNonEmptyString(senderData.chatId))
-    return malformed()
+    return undefined
   if (!isPrivateChat(senderData.chatId)) {
     if (/@(g\.us|broadcast|newsletter)$/.test(senderData.chatId)) return null
-    return malformed()
+    return undefined
   }
   const text = readText(body.messageData)
-  if (text === null) return null
+  if (text === null || text === undefined) return text
   if (
     !isNonEmptyString(idMessage) ||
     typeof timestamp !== 'number' ||
@@ -75,7 +78,7 @@ function parseWebhook(body: Record<string, unknown>): Webhook | null {
     timestamp < 0 ||
     timestamp > 8.64e12
   )
-    return malformed()
+    return undefined
   return { typeWebhook, chatId: senderData.chatId, idMessage, timestamp, text }
 }
 
@@ -85,9 +88,11 @@ export function parseNotification(value: unknown): Notification | null {
     !isRecord(value) ||
     typeof value.receiptId !== 'number' ||
     !Number.isSafeInteger(value.receiptId) ||
-    value.receiptId <= 0 ||
-    !isRecord(value.body)
+    value.receiptId <= 0
   )
-    return malformed()
-  return { receiptId: value.receiptId, event: parseWebhook(value.body) }
+    throw new MalformedNotification()
+  const { receiptId, body } = value
+  const event = isRecord(body) ? parseWebhook(body) : undefined
+  if (event === undefined) throw new MalformedNotification(receiptId)
+  return { receiptId, event }
 }

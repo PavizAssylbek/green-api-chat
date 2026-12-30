@@ -35,7 +35,7 @@
     "@eslint/js": "10.0.1",
     "@feature-sliced/steiger-plugin": "0.10.0",
     "@playwright/test": "1.66.1",
-    "@types/node": "24.10.1",
+    "@types/node": "26.6.12",
     "@types/react": "18.3.12",
     "@types/react-dom": "18.3.1",
     "@vitejs/plugin-react": "4.4.1",

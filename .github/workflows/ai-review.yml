@@ -1,0 +1,39 @@
+name: AI review
+
+on:
+  workflow_dispatch:
+    inputs:
+      head_sha:
+        description: Полный SHA проверенной на секреты ветки для сравнения с main
+        required: true
+        type: string
+      consent:
+        description: Разрешаю отправить изменения src и e2e в OpenAI API
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  review:
+    if: github.ref == 'refs/heads/main' && inputs.consent
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    environment: ai-review
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/scripts
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Review changes without running the proposed code
+        env:
+          HEAD_SHA: ${{ inputs.head_sha }}
+          GH_TOKEN: ${{ github.token }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          REVIEW_MODEL: ${{ vars.REVIEW_MODEL }}
+        run: node .github/scripts/review.mjs

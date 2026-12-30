@@ -13,10 +13,10 @@
 | Задача | Начни здесь | Что проверить |
 | --- | --- | --- |
 | Разобрать новый ответ сервера | [shared/api](src/shared/api/AGENTS.md) | Неизвестный формат, отсутствие токена в ошибке |
-| Изменить вход или выход | [login](src/pages/login/AGENTS.md) → [session](src/entities/session/AGENTS.md) → [app](src/app/AGENTS.md) | Повторный вход с чистой историей |
+| Изменить вход или выход | [login](src/pages/login) → [session](src/entities/session) → [app](src/app) | Повторный вход с чистой историей |
 | Изменить обработку очереди | [messenger](src/pages/messenger/AGENTS.md) → [chat](src/entities/chat/AGENTS.md) | Сбой подтверждения и повтор события |
-| Открыть диалог по номеру | [start-chat](src/features/start-chat/AGENTS.md) → [chat-list](src/widgets/chat-list/AGENTS.md) | Повторный ввод того же номера в другом формате |
-| Изменить отправку | [send-message](src/features/send-message/AGENTS.md) → [conversation](src/widgets/conversation/AGENTS.md) | Смена чата до ответа сервера |
+| Открыть диалог по номеру | [start-chat](src/features/start-chat) → [chat-list](src/widgets/chat-list) | Повторный ввод того же номера в другом формате |
+| Изменить отправку | [send-message](src/features/send-message/AGENTS.md) → [conversation](src/widgets/conversation) | Смена чата до ответа сервера |
 | Обновить браузерный сценарий или снимки | [e2e](e2e/AGENTS.md) | Оба размера экрана и изоляция сети |
 
 ## Границы проекта
@@ -25,6 +25,10 @@
 - В React оставляй состояние формы и отображение. Общие события и переходы состояния описывай в Effector. Проверяй входящие данные на границе Axios.
 - Для тестов используй вымышленные данные и подмену HTTP. Реальная очередь общая, а `DeleteNotification` удаляет событие безвозвратно. Не подключай живой инстанс для автоматической проверки.
 - Не передавай токены, реальные номера, содержимое переписки или полные URL запросов в контекст AI, логи, тестовые данные и снимки экрана.
+
+## Роли AI
+
+[Планировщик](.github/agents/chat-planner.agent.md) формулирует критерии приёмки, [ревьюер](.github/agents/chat-reviewer.agent.md) ищет регрессии. Оба профиля работают в режиме чтения. Сопоставляй каждый вывод с тестом или конкретным участком кода. [Правила запуска AI-ревью](docs/automation.md) описывают, какие данные разрешается передать.
 
 ## Проверка результата
 

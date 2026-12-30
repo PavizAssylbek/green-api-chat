@@ -13,10 +13,13 @@
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "lint": "eslint . --max-warnings=0 && steiger src",
-    "format": "prettier --write src e2e *.config.*",
-    "check": "npm run lint && npm test && npm run build",
+    "format": "prettier --write src e2e *.config.* .github",
+    "check": "npm run format:check && npm run lint && npm run test:automation && npm test && npm run build",
     "e2e": "npm run build && playwright test",
-    "format:check": "prettier --check src e2e *.config.*"
+    "format:check": "prettier --check src e2e *.config.* .github",
+    "test:coverage": "vitest run --coverage",
+    "test:browser": "playwright test",
+    "test:automation": "node --test .github/scripts/*.test.mjs"
   },
   "dependencies": {
     "@mantine/core": "7.17.8",
@@ -29,24 +32,30 @@
     "react-dom": "18.3.1"
   },
   "devDependencies": {
-    "@eslint/js": "9.39.5",
+    "@eslint/js": "10.0.1",
     "@feature-sliced/steiger-plugin": "0.10.0",
-    "@playwright/test": "1.56.1",
+    "@playwright/test": "1.66.1",
+    "@types/node": "24.10.1",
     "@types/react": "18.3.12",
     "@types/react-dom": "18.3.1",
     "@vitejs/plugin-react": "4.4.1",
-    "eslint": "9.39.5",
-    "eslint-plugin-react-hooks": "5.2.0",
+    "@vitest/coverage-v8": "4.1.12",
+    "eslint": "10.17.0",
+    "eslint-plugin-react-hooks": "7.1.1",
     "prettier": "3.10.3",
     "steiger": "0.11.1",
     "typescript": "5.9.3",
     "typescript-eslint": "8.79.0",
     "vite": "6.4.6",
-    "vitest": "4.1.12",
-    "@types/node": "24.10.1"
+    "vitest": "4.1.12"
   },
   "prettier": {
     "semi": false,
     "singleQuote": true
+  },
+  "overrides": {
+    "@steiger/toolkit": {
+      "vitest": "$vitest"
+    }
   }
 }

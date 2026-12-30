@@ -1,0 +1,74 @@
+name: CI and delivery
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      package:
+        description: Собрать архив для ручной передачи после проверок
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - name: Validate workflows
+        run: |
+          archive=actionlint_1.7.12_linux_amd64.tar.gz
+          curl -fsSL "https://github.com/rhysd/actionlint/releases/download/v1.7.12/$archive" -o "$RUNNER_TEMP/$archive"
+          echo "8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8  $RUNNER_TEMP/$archive" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/$archive" -C "$RUNNER_TEMP" actionlint
+          "$RUNNER_TEMP/actionlint"
+      - run: npm ci --no-audit
+      - run: npm audit --audit-level=high
+      - run: npm run format:check
+      - run: npm run lint
+      - run: npm run test:automation
+      - run: npm run test:coverage
+      - run: npm run build
+      - name: Test production build in Chrome
+        run: npm run test:browser
+      - name: Keep coverage and browser results
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: reports-${{ github.sha }}
+          path: |
+            coverage/
+            test-results/
+          retention-days: 7
+          if-no-files-found: ignore
+      - name: Package the tested build
+        if: inputs.package && github.ref == 'refs/heads/main'
+        run: |
+          tar -czf green-chat.tar.gz -C dist .
+          sha256sum green-chat.tar.gz > SHA256SUMS
+          sha256sum -c SHA256SUMS
+      - name: Deliver archive and checksum
+        if: inputs.package && github.ref == 'refs/heads/main'
+        uses: actions/upload-artifact@v7
+        with:
+          name: green-chat-${{ github.sha }}
+          path: |
+            green-chat.tar.gz
+            SHA256SUMS
+          if-no-files-found: error
+          retention-days: 7

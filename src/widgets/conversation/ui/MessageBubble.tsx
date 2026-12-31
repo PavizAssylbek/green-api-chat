@@ -6,7 +6,7 @@ import {
   type TextMessage,
   type DeliveryStatus,
 } from '@/entities/chat'
-import styles from './Conversation.module.css'
+import styles from './MessageBubble.module.css'
 
 const errors = {
   failed: 'Не доставлено',

@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { parseNotification } from './notifications'
+import { parseNotification } from './parseNotification'
 
 const base = {
   typeWebhook: 'incomingMessageReceived',
@@ -73,4 +73,20 @@ it('keeps the validated receipt available for manual confirmation', () => {
   expect(() => parseNotification({ receiptId: 8, body: base })).toThrow(
     expect.objectContaining({ receiptId: 8, retryable: false }),
   )
+})
+
+it('rejects malformed receipts and skips media', () => {
+  expect(() => parseNotification({ receiptId: '123', body: {} })).toThrow()
+  expect(
+    parseNotification({
+      receiptId: 1,
+      body: {
+        typeWebhook: 'incomingMessageReceived',
+        idMessage: 'image1',
+        timestamp: 1700000000,
+        senderData: { chatId: '77000000000@c.us' },
+        messageData: { typeMessage: 'imageMessage' },
+      },
+    }),
+  ).toEqual({ receiptId: 1, event: null })
 })

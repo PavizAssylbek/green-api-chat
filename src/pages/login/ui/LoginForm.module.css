@@ -1,0 +1,69 @@
+.form {
+  width: min(100%, 412px);
+  margin: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 21px;
+  grid-row: 2;
+}
+.form h1 {
+  font-size: clamp(34px, 3.1vw, 46px);
+  font-weight: 700;
+  letter-spacing: -0.045em;
+  line-height: 1.1;
+}
+.subtitle {
+  font-size: 16px;
+  color: #596866;
+  margin: -6px 0 12px;
+  line-height: 1.55;
+  text-wrap: pretty;
+}
+.subtitle a {
+  white-space: nowrap;
+}
+.subtitle svg {
+  vertical-align: -2px;
+}
+.form :global(.mantine-Input-input) {
+  min-height: 48px;
+}
+.form :global(.mantine-PasswordInput-innerInput) {
+  font-size: 16px;
+}
+.advanced,
+.hint {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 14px;
+}
+.advanced {
+  color: #48615b;
+  font-weight: 500;
+}
+.advanced:hover {
+  color: var(--mantine-color-pine-8);
+}
+.advanced[aria-expanded='true'] svg:last-child {
+  transform: rotate(180deg);
+}
+.hint {
+  font-size: 13px;
+  color: #546b65;
+  align-items: start;
+  line-height: 1.55;
+  gap: 10px;
+}
+.hint svg {
+  flex-shrink: 0;
+  margin-top: 1px;
+}
+@media (max-width: 820px) {
+  .form {
+    gap: 17px;
+  }
+  .subtitle {
+    margin-bottom: 4px;
+  }
+}

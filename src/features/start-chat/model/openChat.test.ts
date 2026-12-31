@@ -9,6 +9,7 @@ function setup() {
   const api = {
     checkWhatsapp,
     checkInstance: vi.fn(),
+    getChats: vi.fn(),
     sendMessage: vi.fn(),
     receiveNotification: vi.fn(),
     deleteNotification: vi.fn(),

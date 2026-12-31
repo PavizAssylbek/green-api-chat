@@ -6,6 +6,15 @@ export default tseslint.config(
   { ignores: ['dist', 'coverage', 'playwright-report', 'test-results'] },
   js.configs.recommended,
   {
+    rules: {
+      'max-lines': ['error', 100],
+      eqeqeq: ['error', 'always'],
+      'no-var': 'error',
+      'prefer-const': 'error',
+      'no-duplicate-imports': 'error',
+    },
+  },
+  {
     files: ['.github/scripts/*.mjs'],
     languageOptions: {
       globals: {
@@ -18,11 +27,15 @@ export default tseslint.config(
   ...tseslint.configs.recommended,
   {
     files: ['**/*.tsx', '**/*.ts'],
+    languageOptions: { parserOptions: { projectService: true } },
     plugins: { 'react-hooks': hooks },
     rules: {
       ...hooks.configs.recommended.rules,
       '@typescript-eslint/consistent-type-imports': 'error',
       'no-console': 'error',
+      '@typescript-eslint/no-floating-promises': 'error',
+      '@typescript-eslint/await-thenable': 'error',
+      '@typescript-eslint/no-unnecessary-type-assertion': 'error',
     },
   },
 )

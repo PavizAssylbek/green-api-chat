@@ -14,12 +14,15 @@
 | --- | --- | --- |
 | Разобрать новый ответ сервера | [shared/api](src/shared/api/AGENTS.md) | Неизвестный формат, отсутствие токена в ошибке |
 | Изменить вход или выход | [login](src/pages/login) → [session](src/entities/session) → [app](src/app) | Повторный вход с чистой историей |
+| Загрузить последние чаты | [Запрос](src/pages/messenger/model/recentChats.ts) → [объединение](src/entities/chat/model/mergeChats.ts) | Поздний ответ, смена LID, выход до завершения запроса |
 | Изменить обработку очереди | [messenger](src/pages/messenger/AGENTS.md) → [chat](src/entities/chat/AGENTS.md) | Сбой подтверждения и повтор события |
 | Открыть диалог по номеру | [start-chat](src/features/start-chat) → [chat-list](src/widgets/chat-list) | Повторный ввод того же номера в другом формате |
 | Изменить отправку | [send-message](src/features/send-message/AGENTS.md) → [conversation](src/widgets/conversation) | Смена чата до ответа сервера |
 | Обновить браузерный сценарий или снимки | [e2e](e2e/AGENTS.md) | Оба размера экрана и изоляция сети |
 
 ## Границы проекта
+
+- В файлах кода, тестах и CSS допускается до 100 строк, включая комментарии и пустые строки. Проверка входит в `npm run lint`. Группируй реализацию и тесты по ответственности.
 
 - Порядок слоёв FSD сверху вниз — `app → pages → widgets → features → entities → shared`. Из другого слайса импортируй через его публичный `index.ts` на нижележащем слое. Внутри слайса используй относительные пути.
 - В React оставляй состояние формы и отображение. Общие события и переходы состояния описывай в Effector. Проверяй входящие данные на границе Axios.

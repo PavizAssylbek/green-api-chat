@@ -4,6 +4,7 @@ const baseURL = 'http://127.0.0.1:4194'
 
 export default defineConfig({
   testDir: './e2e',
+  workers: 2,
   use: {
     screenshot: 'only-on-failure',
     launchOptions: {

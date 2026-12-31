@@ -1,0 +1,42 @@
+.bubble {
+  align-self: flex-start;
+  background: white;
+  border-radius: 16px 16px 16px 4px;
+  max-width: min(78%, 560px);
+  padding: 10px 15px;
+  box-shadow: 0 1px 3px #0d493611;
+  overflow-wrap: anywhere;
+}
+.bubble[data-direction='out'] {
+  background: #ccf3df;
+  align-self: flex-end;
+  border-radius: 16px 16px 4px 16px;
+}
+.bubble p {
+  white-space: pre-wrap;
+  font-size: 15px;
+  line-height: 1.45;
+}
+.meta {
+  align-items: center;
+  display: flex;
+  justify-content: flex-end;
+  gap: 7px;
+  margin-top: 4px;
+  font-size: 11px;
+  color: #516962;
+}
+.failure {
+  color: #a81c26;
+}
+@media (max-width: 720px) {
+  .bubble {
+    max-width: 90%;
+  }
+}
+.meta [data-status] {
+  display: inline-flex;
+}
+.meta [data-status='read'] {
+  color: #0069b4;
+}

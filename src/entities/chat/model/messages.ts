@@ -1,85 +1,16 @@
+import { emptyChat } from './chat'
+import {
+  applyMessageStatus,
+  mergeDeliveryStatus,
+  statusKey,
+} from './deliveryStatus/deliveryStatus'
 import type {
   Chat,
   ChatEvent,
   DeliveryStatus,
   Inbox,
-  StatusChange,
   MessageEvent,
 } from './types'
-
-export function emptyChat(id: string): Chat {
-  return {
-    id,
-    messages: [],
-    draft: '',
-    pendingSends: 0,
-    error: null,
-    unread: 0,
-  }
-}
-
-export function updateChat(
-  state: Inbox,
-  id: string,
-  change: (chat: Chat) => Partial<Omit<Chat, 'id'>>,
-): Inbox {
-  const resolvedChatId = state.aliases.get(id) ?? id
-  return {
-    ...state,
-    chats: state.chats.map((chat) =>
-      chat.id === resolvedChatId ? { ...chat, ...change(chat) } : chat,
-    ),
-  }
-}
-
-// A late rejection cannot undo a confirmed delivery.
-const priority: Record<DeliveryStatus, number> = {
-  queued: 0,
-  sent: 1,
-  suspended: 2,
-  failed: 3,
-  noAccount: 4,
-  delivered: 5,
-  read: 6,
-}
-
-const EARLY_STATUS_LIMIT = 500
-
-export function statusKey(chatId: string, id: string) {
-  return chatId + ':' + id
-}
-
-export function mergeDeliveryStatus(
-  current: DeliveryStatus = 'queued',
-  incoming: DeliveryStatus = 'queued',
-) {
-  return priority[incoming] > priority[current] ? incoming : current
-}
-
-function applyMessageStatus(state: Inbox, event: StatusChange): Inbox {
-  const chat = state.chats.find((item) => item.id === event.chatId)
-  const message = chat?.messages.find((item) => item.id === event.id)
-  if (!chat || !message) {
-    const key = statusKey(event.chatId, event.id)
-    const earlyStatuses = new Map(state.earlyStatuses)
-    earlyStatuses.set(
-      key,
-      mergeDeliveryStatus(earlyStatuses.get(key), event.status),
-    )
-    if (earlyStatuses.size > EARLY_STATUS_LIMIT) {
-      const oldest = earlyStatuses.keys().next().value
-      if (oldest) earlyStatuses.delete(oldest)
-    }
-    return { ...state, earlyStatuses }
-  }
-  const status = mergeDeliveryStatus(message.status, event.status)
-  if (message.direction === 'in' || status === message.status) return state
-  return updateChat(state, chat.id, () => ({
-    messages: chat.messages.map((item) =>
-      item === message ? { ...message, status } : item,
-    ),
-  }))
-}
 
 function lastMessageTime(chat: Chat) {
   return chat.messages.at(-1)?.timestamp ?? 0

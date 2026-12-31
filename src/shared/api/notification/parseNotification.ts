@@ -1,5 +1,5 @@
-import { ApiError } from './errors'
-import { isRecord, isNonEmptyString, isPrivateChat } from './validation'
+import { ApiError } from '../errors/errors'
+import { isRecord, isNonEmptyString, isPrivateChat } from '../validation'
 import type { Webhook, Notification, ApiStatus } from './types'
 
 export class MalformedNotification extends ApiError {

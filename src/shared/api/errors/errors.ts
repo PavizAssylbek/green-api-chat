@@ -1,5 +1,5 @@
 import { isAxiosError } from 'axios'
-import { isRecord } from './validation'
+import { isRecord } from '../validation'
 
 export class ApiError extends Error {
   constructor(

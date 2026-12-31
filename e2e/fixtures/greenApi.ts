@@ -3,6 +3,7 @@ import type { Page, Route } from '@playwright/test'
 type Receipt = { receiptId: number; body: unknown }
 type Send = { chatId: string; message: string }
 type Options = {
+  getChats?: (route: Route) => Promise<void>
   offlineOnce?: boolean
   checkPhone?: (phone: string) => string | null
   send?: (body: Send, queue: Receipt[], route: Route) => Promise<void>
@@ -16,6 +17,7 @@ export async function mockGreenApi(page: Page, options: Options = {}) {
     deleted: [] as number[],
     reads: 0,
     checks: 0,
+    chatRequests: [] as string[],
   }
   await page.route('https://**/*', (route) => {
     const request = route.request()
@@ -25,6 +27,11 @@ export async function mockGreenApi(page: Page, options: Options = {}) {
     switch (path[2]) {
       case 'getStateInstance':
         return route.fulfill({ json: { stateInstance: 'authorized' } })
+      case 'getChats':
+        api.chatRequests.push(url.search)
+        return options.getChats
+          ? options.getChats(route)
+          : route.fulfill({ json: [] })
       case 'checkWhatsapp': {
         api.checks++
         const phone = request.postDataJSON().chatId

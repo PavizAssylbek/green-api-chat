@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react'
-import { Alert, Button } from '@mantine/core'
 import { useUnit } from 'effector-react'
 import { errorMessage } from '@/shared/api'
 import { ChatList } from '@/widgets/chat-list'
@@ -7,6 +6,12 @@ import { Conversation } from '@/widgets/conversation'
 import { $session } from '@/entities/session'
 import { $activeChat, eventReceived, mapWebhook } from '@/entities/chat'
 import { pollNotifications, type PollProblem } from '../model/pollNotifications'
+import {
+  $loadingChats,
+  $chatLoadFailed,
+  RECENT_CHATS_LIMIT,
+} from '../model/recentChats'
+import { PollingAlert } from './PollingAlert'
 import styles from './MessengerPage.module.css'
 
 export function MessengerPage({ onExit }: { onExit: () => void }) {
@@ -15,6 +20,7 @@ export function MessengerPage({ onExit }: { onExit: () => void }) {
     $activeChat,
     eventReceived,
   ])
+  const [loading, failed] = useUnit([$loadingChats, $chatLoadFailed])
   const [skipping, setSkipping] = useState(false)
   const [attempt, setAttempt] = useState(0)
   const [problem, setProblem] = useState<PollProblem | null>(null)
@@ -23,11 +29,15 @@ export function MessengerPage({ onExit }: { onExit: () => void }) {
     if (!session) return
     const controller = new AbortController()
     const signal = AbortSignal.any([session.signal, controller.signal])
-    void pollNotifications(
-      session.api,
-      signal,
-      (event) => receive(mapWebhook(event)),
-      setProblem,
+    // StrictMode cleans up the trial mount before this microtask runs.
+    queueMicrotask(
+      () =>
+        void pollNotifications(
+          session.api,
+          signal,
+          (event) => receive(mapWebhook(event)),
+          setProblem,
+        ),
     )
     return () => controller.abort()
   }, [session, receive, attempt])
@@ -41,7 +51,7 @@ export function MessengerPage({ onExit }: { onExit: () => void }) {
     const receiptId = problem?.malformedReceiptId
     if (!session || !receiptId || skipping) return
     if (
-      !window.confirm(
+      !confirm(
         'Удалить это уведомление из очереди GREEN-API безвозвратно? Восстановить сообщение будет невозможно.',
       )
     )
@@ -67,44 +77,20 @@ export function MessengerPage({ onExit }: { onExit: () => void }) {
   return (
     <main className={styles.page}>
       {problem && (
-        <Alert
-          color={problem.stopped ? 'red' : 'orange'}
-          role="alert"
-          radius={0}
-        >
-          {problem.message}{' '}
-          {problem.stopped ? (
-            <>
-              {problem.malformedReceiptId && (
-                <>
-                  Пока это событие в начале очереди, новые сообщения не
-                  поступят.{' '}
-                  <Button
-                    color="red"
-                    size="xs"
-                    loading={skipping}
-                    onClick={skipMalformed}
-                  >
-                    Пропустить уведомление
-                  </Button>{' '}
-                </>
-              )}
-              <Button
-                variant="white"
-                size="xs"
-                disabled={skipping}
-                onClick={resume}
-              >
-                Возобновить получение
-              </Button>
-            </>
-          ) : (
-            'Восстанавливаем связь…'
-          )}
-        </Alert>
+        <PollingAlert
+          problem={problem}
+          skipping={skipping}
+          resume={resume}
+          skipMalformed={skipMalformed}
+        />
       )}
       <div className={styles.layout} data-open={Boolean(chat)}>
-        <ChatList onExit={disconnect} />
+        <ChatList
+          onExit={disconnect}
+          loading={loading}
+          failed={failed}
+          limit={RECENT_CHATS_LIMIT}
+        />
         <Conversation chat={chat} />
       </div>
     </main>

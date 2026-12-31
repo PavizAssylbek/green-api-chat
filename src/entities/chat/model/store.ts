@@ -1,8 +1,12 @@
 import { combine, createEvent, createStore, sample } from 'effector'
+import type { RecentChat } from '@/shared/api'
+import { mergeChats } from './mergeChats'
 import { linkContact, mergeDrafts, type Contact } from './contact'
-import { applyChatEvent, emptyChat, updateChat } from './messages'
+import { applyChatEvent } from './messages'
+import { emptyChat, updateChat } from './chat'
 import type { Inbox, ChatEvent } from './types'
 
+export const recentChatsReceived = createEvent<RecentChat[]>()
 export const contactResolved = createEvent<Contact>()
 export const chatOpened = createEvent<string>()
 export const chatClosed = createEvent()
@@ -19,7 +23,7 @@ export const $activeChatId = createStore<string | null>(null)
   .on(contactResolved, (_, contact) => contact.phoneId)
   .reset(chatClosed)
 
-const $inbox = createStore<Inbox>({
+export const $inbox = createStore<Inbox>({
   chats: [],
   earlyStatuses: new Map(),
   aliases: new Map(),
@@ -47,6 +51,22 @@ const $inbox = createStore<Inbox>({
       error: failure?.reason ?? chat.error,
     })),
   )
+
+const chatsMerged = sample({
+  clock: recentChatsReceived,
+  source: { inbox: $inbox, activeId: $activeChatId },
+  fn: ({ inbox, activeId }, recent) => {
+    const merged = mergeChats(inbox, recent)
+    return {
+      inbox: activeId
+        ? updateChat(merged, activeId, () => ({ unread: 0 }))
+        : merged,
+      activeId: activeId ? (merged.aliases.get(activeId) ?? activeId) : null,
+    }
+  },
+})
+$inbox.on(chatsMerged, (_, result) => result.inbox)
+$activeChatId.on(chatsMerged, (_, result) => result.activeId)
 
 sample({
   clock: eventReceived,

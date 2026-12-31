@@ -38,6 +38,8 @@ export type ChatEvent = MessageEvent | StatusChange
 
 export type Chat = {
   id: string
+  name?: string
+  imported?: boolean
   recipientId?: string
   messages: TextMessage[]
   draft: string

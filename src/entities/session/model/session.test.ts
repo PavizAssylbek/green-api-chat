@@ -6,6 +6,7 @@ function setup() {
   const api = {
     checkInstance: vi.fn().mockResolvedValue(undefined),
     checkWhatsapp: vi.fn(),
+    getChats: vi.fn(),
     sendMessage: vi.fn(),
     receiveNotification: vi.fn(),
     deleteNotification: vi.fn(),

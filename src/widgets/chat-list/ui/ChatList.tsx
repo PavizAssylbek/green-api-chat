@@ -1,65 +1,37 @@
-import { memo } from 'react'
-import { ActionIcon, Badge, UnstyledButton } from '@mantine/core'
+import { ActionIcon, Text } from '@mantine/core'
 import { MessageSquarePlus, LogOut } from 'lucide-react'
 import { useUnit } from 'effector-react'
 import { StartChat } from '@/features/start-chat'
-import {
-  $activeChatId,
-  $chats,
-  chatOpened,
-  ChatAvatar,
-  phoneLabel,
-  messageTime,
-  type Chat,
-} from '@/entities/chat'
+import { $activeChatId, $chats } from '@/entities/chat'
+import { ChatRow } from './ChatRow'
 import styles from './ChatList.module.css'
 
-const ChatRow = memo(function ChatRow({
-  chat,
-  selected,
-}: {
-  chat: Chat
-  selected: boolean
-}) {
-  const select = useUnit(chatOpened)
-  const last = chat.messages.at(-1)
-  const draft = chat.draft
-  return (
-    <UnstyledButton
-      onClick={() => select(chat.id)}
-      className={styles.row}
-      aria-pressed={selected}
-    >
-      <ChatAvatar id={chat.id} />
-      <div className={styles.preview}>
-        <strong>{phoneLabel(chat.id)}</strong>
-        <span>
-          {draft ? (
-            <>
-              <b>Черновик</b> {chat.draft}
-            </>
-          ) : (
-            (last?.text ?? 'Новый чат')
-          )}
-        </span>
-      </div>
-      <div className={styles.meta}>
-        {last && <time>{messageTime.format(last.timestamp)}</time>}
-        {chat.unread > 0 && <Badge size="sm">{chat.unread}</Badge>}
-      </div>
-    </UnstyledButton>
-  )
-})
+type Props = {
+  onExit: () => void
+  limit: number
+  loading: boolean
+  failed: boolean
+}
 
-export function ChatList({ onExit }: { onExit: () => void }) {
+export function ChatList({ onExit, limit, loading, failed }: Props) {
   const [chats, activeId] = useUnit([$chats, $activeChatId])
   return (
     <aside className={styles.sidebar}>
       <header className={styles.header}>
-        <h1>Чаты</h1>
+        <div>
+          <h1>Чаты</h1>
+          <Text size="sm" c="gray.7" role="status">
+            {loading ? 'Загружаем чаты…' : `Последние ${limit} чатов`}
+          </Text>
+        </div>
         <StartChat />
       </header>
-      {!chats.length && (
+      {failed && (
+        <Text role="alert" size="sm" c="red.8" px="lg" pb="sm">
+          Не удалось загрузить чаты. Можно открыть диалог по номеру.
+        </Text>
+      )}
+      {!loading && !failed && !chats.length && (
         <div className={styles.empty}>
           <MessageSquarePlus size={33} strokeWidth={1.5} />
           <h2>Здесь пока пусто</h2>
